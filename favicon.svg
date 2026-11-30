@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    path { fill: none; stroke: #1d2024; stroke-width: 2.2; stroke-linejoin: round; }
+    @media (prefers-color-scheme: dark) { path { stroke: #e9ebee; } }
+  </style>
+  <path d="M16 3.5 27 9.75v12.5L16 28.5 5 22.25V9.75Z"/>
+  <path d="M5 9.75 16 16l11-6.25M16 16v12.5"/>
+</svg>

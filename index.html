@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hakan Demirciçeşmesi | 3D modelleme ve ürün görselleştirme</title>
+  <meta name="description" content="3D modelleme ve ürün görselleştirme.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ecedef" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16181b" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Hakan Demirciçeşmesi">
+  <meta property="og:description" content="3D modelleme ve ürün görselleştirme">
+  <meta property="og:url" content="https://hakandemircitasarim.github.io/">
+  <meta property="og:locale" content="tr_TR">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/archivo-latin-ext-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    @font-face {
+      font-family: "Archivo";
+      font-style: normal;
+      font-display: swap;
+      font-weight: 100 900;
+      font-stretch: 62% 125%;
+      src: url("/assets/fonts/archivo-latin-ext-wdth-normal.woff2") format("woff2");
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+    @font-face {
+      font-family: "Archivo";
+      font-style: normal;
+      font-display: swap;
+      font-weight: 100 900;
+      font-stretch: 62% 125%;
+      src: url("/assets/fonts/archivo-latin-wdth-normal.woff2") format("woff2");
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+
+    :root {
+      --bg: #ecedef;
+      --bg-light: #f6f7f8;
+      --ink: #1d2024;
+      --ink-soft: #5a6069;
+      --rule: #c4c8ce;
+      --focus: #2d5b8a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #16181b;
+        --bg-light: #202328;
+        --ink: #e9ebee;
+        --ink-soft: #9aa1aa;
+        --rule: #3a3f46;
+        --focus: #8db6e0;
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      align-items: end;
+      background-color: var(--bg);
+      background-image: radial-gradient(120% 80% at 50% 0%, var(--bg-light) 0%, var(--bg) 70%);
+      color: var(--ink);
+      font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+      font-weight: 400;
+      font-stretch: 100%;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    main {
+      --gutter: clamp(1rem, 6vw, 4.5rem);
+      width: 100%;
+      max-width: 72rem;
+      margin: 0 auto;
+      padding: var(--gutter) var(--gutter) clamp(2.5rem, 9vh, 6rem);
+    }
+
+    h1 {
+      margin: 0;
+      /* the surname must stay on one line: size follows the free width */
+      font-size: min(6.75rem, calc((100vw - 2 * var(--gutter)) / 8.8));
+      font-weight: 580;
+      font-stretch: 116%;
+      line-height: 0.94;
+      letter-spacing: -0.028em;
+      white-space: nowrap;
+    }
+    h1 span { display: block; }
+
+    .rule {
+      width: clamp(3rem, 10vw, 6rem);
+      height: 2px;
+      margin: clamp(1.5rem, 4vw, 2.5rem) 0 clamp(1rem, 2.5vw, 1.5rem);
+      border: 0;
+      background: var(--ink);
+    }
+
+    p {
+      margin: 0;
+      max-width: 34ch;
+      font-size: clamp(1.0625rem, 0.95rem + 0.55vw, 1.375rem);
+      line-height: 1.4;
+      color: var(--ink-soft);
+    }
+
+    .contact {
+      margin-top: clamp(1.75rem, 5vw, 3rem);
+      font-size: clamp(1rem, 0.94rem + 0.3vw, 1.1875rem);
+    }
+
+    a {
+      color: var(--ink);
+      font-weight: 500;
+      text-decoration: underline;
+      text-decoration-color: var(--rule);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 0.3em;
+      overflow-wrap: anywhere;
+      transition: text-decoration-color 0.15s ease;
+    }
+    a:hover { text-decoration-color: currentColor; }
+    a:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 4px;
+      border-radius: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      a { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1><span>Hakan</span> <span>Demirciçeşmesi</span></h1>
+    <hr class="rule">
+    <p>3D modelleme ve ürün görselleştirme</p>
+    <div class="contact">
+      <a href="mailto:hakandemircitasarim@gmail.com">hakandemircitasarim@gmail.com</a>
+    </div>
+  </main>
+</body>
+</html>
