@@ -1,517 +1,183 @@
 <!doctype html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
-  <title>Calitte Sporte SRT · Aytaşı</title>
-  <meta name="description" content="3D model önizleme">
-  <meta name="color-scheme" content="light only">
-  <meta name="theme-color" content="#eceef0">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="Calitte Sporte SRT · Aytaşı">
-  <meta property="og:description" content="3D model önizleme">
-  <meta property="og:url" content="https://hakandemircitasarim.github.io/calitte/sporte-srt/">
-  <meta property="og:image" content="https://hakandemircitasarim.github.io/calitte/sporte-srt/sporte-srt-aytasi-paylasim.jpg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:locale" content="tr_TR">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/archivo-latin-ext-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="sporte-srt-aytasi-poster.webp" as="image" type="image/webp">
-  <script>
-    // ?embed=1 : sade görünüm (iframe içinde kullanım için)
-    if (new URLSearchParams(location.search).get('embed') === '1') document.documentElement.classList.add('embed');
-  </script>
-  <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js" integrity="sha384-wjsPzEO+lXOf7d9csIDfAQpPt2OKuUU3m0K9qsdKIuzX4N8czSF6hdh23eAbZa3p" crossorigin="anonymous"></script>
-  <style>
-    @font-face {
-      font-family: "Archivo";
-      font-style: normal;
-      font-display: swap;
-      font-weight: 100 900;
-      font-stretch: 62% 125%;
-      src: url("/assets/fonts/archivo-latin-ext-wdth-normal.woff2") format("woff2");
-      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-    }
-    @font-face {
-      font-family: "Archivo";
-      font-style: normal;
-      font-display: swap;
-      font-weight: 100 900;
-      font-stretch: 62% 125%;
-      src: url("/assets/fonts/archivo-latin-wdth-normal.woff2") format("woff2");
-      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-    }
-
-    :root {
-      --bg: #eceef0;
-      --stage-center: #f8f9fa;
-      --stage-edge: #e4e6e9;
-      --surface: #f6f7f8;
-      --ink: #1d2024;
-      --ink-soft: #5a6069;
-      --rule: #d2d5da;
-      --focus: #2d5b8a;
-      --gutter: 16px;
-      --sidebar: 360px;
-      color-scheme: light;
-    }
-
-    *, *::before, *::after { box-sizing: border-box; }
-
-    html {
-      -webkit-text-size-adjust: 100%;
-      text-size-adjust: 100%;
-      background: var(--bg);
-    }
-
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
-      font-stretch: 100%;
-      line-height: 1.45;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    .page {
-      display: flex;
-      flex-direction: column;
-      min-height: 100vh;
-      min-height: 100svh;
-    }
-
-    /* Başlık */
-    .head {
-      padding: calc(14px + env(safe-area-inset-top)) var(--gutter) 6px;
-    }
-    h1 {
-      margin: 0;
-      font-size: clamp(1.25rem, 1.05rem + 1vw, 1.75rem);
-      font-weight: 600;
-      font-stretch: 112%;
-      letter-spacing: -0.015em;
-      line-height: 1.15;
-    }
-    .sub {
-      margin: 4px 0 0;
-      font-size: 0.9375rem;
-      color: var(--ink-soft);
-    }
-
-    /* Görüntüleyici */
-    .stage {
-      position: relative;
-      flex: 1 1 auto;
-      min-height: 300px;
-      min-height: clamp(220px, calc(100svh - 84px), 320px);
-    }
-    model-viewer {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      background: radial-gradient(70% 60% at 50% 42%, var(--stage-center) 0%, var(--stage-edge) 100%);
-      --poster-color: transparent;
-      --progress-bar-color: transparent;
-      outline: none;
-    }
-    model-viewer:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-
-    .progress {
-      position: absolute;
-      inset: 0 0 auto 0;
-      height: 3px;
-      background: rgba(29, 32, 36, 0.08);
-      transition: opacity 0.4s ease 0.2s;
-    }
-    .progress span {
-      display: block;
-      height: 100%;
-      width: 0;
-      background: var(--ink);
-      transition: width 0.25s ease;
-    }
-    .progress.done { opacity: 0; }
-
-    /* Etiketler (hotspot): düğme noktanın kendisi, yazı yanında durur */
-    .hotspot {
-      position: relative;
-      width: 16px;
-      height: 16px;
-      padding: 0;
-      border: 2px solid var(--ink);
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-      transition: opacity 0.3s ease;
-    }
-    .hotspot .label {
-      position: absolute;
-      top: 50%;
-      left: calc(100% + 6px);
-      transform: translateY(-50%);
-      padding: 4px 8px;
-      border-radius: 4px;
-      background: rgba(255, 255, 255, 0.94);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
-      color: var(--ink);
-      font-family: inherit;
-      font-size: 0.75rem;
-      font-weight: 500;
-      line-height: 1.3;
-      text-align: left;
-      white-space: nowrap;
-      pointer-events: none;
-    }
-    .hotspot .label small {
-      display: block;
-      font-size: inherit;
-      font-weight: 400;
-      color: var(--ink-soft);
-    }
-    .hotspot.left .label { left: auto; right: calc(100% + 6px); text-align: right; }
-    @media (max-width: 520px) {
-      .hotspot.left-narrow .label { left: auto; right: calc(100% + 6px); text-align: right; }
-    }
-    .hotspot:not([data-visible]), .hotspot.away { opacity: 0; pointer-events: none; }
-    model-viewer[ar-status="session-started"] .hotspot { display: none; }
-
-    /* Alt şerit: ipucu + AR */
-    .bar {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 10px var(--gutter);
-      border-bottom: 1px solid var(--rule);
-    }
-    .hint {
-      flex: 1 1 auto;
-      margin: 0;
-      font-size: 0.8125rem;
-      line-height: 1.35;
-      color: var(--ink-soft);
-    }
-    .ar-button {
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      min-height: 44px;
-      padding: 0 16px;
-      border: 0;
-      border-radius: 999px;
-      background: var(--ink);
-      color: #fff;
-      font: inherit;
-      font-size: 0.9375rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .ar-button[hidden] { display: none; }
-    .ar-button svg { width: 20px; height: 20px; flex: none; }
-    .ar-button:focus-visible, .config-link:focus-visible, summary:focus-visible, .foot a:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 3px;
-    }
-    .config-link {
-      color: var(--ink);
-      font-weight: 600;
-      font-size: 0.9375rem;
-    }
-    .config-link[hidden] { display: none; }
-
-    /* Ölçüler */
-    .dims {
-      padding: 0 var(--gutter);
-      border-bottom: 1px solid var(--rule);
-    }
-    .dims summary {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      min-height: 48px;
-      cursor: pointer;
-      list-style: none;
-      font-size: 0.9375rem;
-      font-weight: 600;
-    }
-    .dims summary::-webkit-details-marker { display: none; }
-    .dims summary::after {
-      content: "";
-      flex: none;
-      width: 8px;
-      height: 8px;
-      margin-right: 4px;
-      border-right: 2px solid currentColor;
-      border-bottom: 2px solid currentColor;
-      transform: translateY(-2px) rotate(45deg);
-      transition: transform 0.2s ease;
-    }
-    .dims[open] summary::after { transform: translateY(2px) rotate(-135deg); }
-    .dims summary small {
-      font-size: inherit;
-      font-weight: 400;
-      color: var(--ink-soft);
-    }
-    .dims dl {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      margin: 0 0 6px;
-      font-size: 0.9375rem;
-    }
-    .dims dt, .dims dd {
-      margin: 0;
-      padding: 9px 0;
-      border-top: 1px solid var(--rule);
-    }
-    .dims dt { color: var(--ink-soft); padding-right: 16px; }
-    .dims dd { text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
-    .dims .note {
-      margin: 0 0 14px;
-      padding-top: 9px;
-      border-top: 1px solid var(--rule);
-      font-size: 0.9375rem;
-      font-weight: 500;
-    }
-
-    /* Alt bilgi */
-    .foot {
-      padding: 14px var(--gutter) calc(16px + env(safe-area-inset-bottom));
-      font-size: 0.8125rem;
-      color: var(--ink-soft);
-    }
-    .foot a {
-      color: inherit;
-      text-decoration: underline;
-      text-decoration-color: var(--rule);
-      text-underline-offset: 0.25em;
-      overflow-wrap: anywhere;
-    }
-    .foot a:hover { color: var(--ink); text-decoration-color: currentColor; }
-
-    /* Yerleştirme aracı (?yerlestir=1) */
-    .placer {
-      position: fixed;
-      left: 8px;
-      bottom: 8px;
-      z-index: 10;
-      max-width: calc(100vw - 16px);
-      padding: 8px 10px;
-      border-radius: 6px;
-      background: rgba(29, 32, 36, 0.88);
-      color: #fff;
-      font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
-      white-space: pre-wrap;
-    }
-
-    /* Geniş ekran: görüntüleyici solda, bilgiler sağda */
-    @media (min-width: 900px) {
-      :root { --gutter: 32px; }
-      .page {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) var(--sidebar);
-        grid-template-rows: auto auto auto auto 1fr auto;
-        grid-template-areas:
-          "stage head"
-          "stage bar"
-          "stage dims"
-          "stage config"
-          "stage ."
-          "stage foot";
-        height: 100vh;
-        height: 100svh;
-        min-height: 560px;
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Calitte Sporte SRT · Aytaşı</title>
+<meta name="description" content="Koltuğu 3D inceleyin, boyunuza göre nasıl oturduğunuzu görün, hareketlerini ve ölçülerini keşfedin.">
+<meta name="color-scheme" content="light only">
+<meta name="theme-color" content="#efeeea">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Calitte Sporte SRT · Aytaşı">
+<meta property="og:description" content="3D inceleyin, boyunuza göre görün.">
+<meta property="og:url" content="https://hakandemircitasarim.github.io/calitte/sporte-srt/">
+<meta property="og:image" content="https://hakandemircitasarim.github.io/calitte/sporte-srt/sporte-srt-aytasi-paylasim.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="tr_TR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/archivo-latin-ext-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/poster.webp" as="image" type="image/webp">
+<script>
+  // ?embed=1: sade görünüm. #sana-gore, #hareketler, #olculer: doğrudan o bölüm.
+  (function () {
+    var q = new URLSearchParams(location.search), de = document.documentElement;
+    if (q.get('embed') === '1') de.classList.add('embed');
+    var m = (q.get('mod') || location.hash.slice(1) || '').toLowerCase();
+    if (!/^(incele|sana-gore|hareketler|olculer)$/.test(m)) m = 'incele';
+    de.setAttribute('data-mode', m);
+    // Modeli hemen indirmeye başla (betiklerle paralel), ilerlemeyi göster.
+    window.__chairGLB = fetch('assets/chair.glb').then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var total = +res.headers.get('Content-Length') || 0;
+      if (!res.body || !total || !window.ReadableStream) {
+        de.classList.add('glb-indeterminate');
+        return res.arrayBuffer();
       }
-      .stage { grid-area: stage; min-height: 0; }
-      .head { grid-area: head; padding: 40px var(--gutter) 20px; }
-      h1 { font-size: 1.75rem; }
-      .sub { font-size: 1rem; }
-      .bar { grid-area: bar; flex-direction: column; align-items: stretch; padding: 0 var(--gutter) 20px; border-bottom: 0; }
-      .ar-button { align-self: flex-start; }
-      .dims { grid-area: dims; margin: 0 var(--gutter); padding: 0; border-top: 1px solid var(--rule); }
-      .config-wrap { grid-area: config; padding: 20px var(--gutter) 0; }
-      .foot { grid-area: foot; padding: 20px var(--gutter) 28px; }
-    }
-
-    /* iframe görünümü */
-    .embed, .embed body { background: transparent; }
-    .embed .page { min-height: 0; height: 100vh; display: flex; }
-    .embed .stage { min-height: 0; }
-    .embed .head, .embed .dims, .embed .foot, .embed .config-wrap { display: none; }
-    .embed model-viewer { background: transparent; }
-    .embed .bar { border-bottom: 0; padding: 8px 12px; }
-    .embed .hint { font-size: 0.75rem; }
-
-    @media (prefers-reduced-motion: reduce) {
-      .progress, .progress span, .hotspot, .dims summary::after { transition: none; }
-    }
-  </style>
+      var reader = res.body.getReader(), chunks = [], got = 0, bar = null, txt = null;
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) {
+            var out = new Uint8Array(got), o = 0;
+            chunks.forEach(function (c) { out.set(c, o); o += c.length; });
+            return out.buffer;
+          }
+          chunks.push(r.value); got += r.value.length;
+          bar = bar || document.querySelector('.loader i');
+          txt = txt || document.querySelector('.loader b');
+          if (bar) bar.style.transform = 'scaleX(' + (got / total) + ')';
+          if (txt) txt.textContent = '%' + Math.round(got / total * 100);
+          return pump();
+        });
+      }
+      return pump();
+    });
+    window.__chairGLB.catch(function () {});
+  })();
+</script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  }
+}
+</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.core.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/meshopt_decoder.module.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/controls/OrbitControls.js">
+<link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-  <div class="page">
-    <header class="head">
-      <h1>Calitte Sporte SRT · Aytaşı</h1>
-      <p class="sub">3D model önizleme</p>
-    </header>
-
-    <div class="stage">
-      <model-viewer id="viewer"
-        src="sporte-srt-aytasi.glb"
-        ios-src="sporte-srt-aytasi.usdz"
-        poster="sporte-srt-aytasi-poster.webp"
-        alt="Calitte Sporte SRT Aytaşı oyuncu koltuğunun 3D modeli"
-        loading="eager"
-        camera-controls
-        touch-action="pan-y"
-        interaction-prompt="none"
-        auto-rotate
-        auto-rotate-delay="1500"
-        rotation-per-second="10deg"
-        camera-orbit="35deg 76deg auto"
-        min-camera-orbit="auto 20deg auto"
-        max-camera-orbit="auto 95deg auto"
-        environment-image="neutral"
-        tone-mapping="neutral"
-        exposure="1"
-        shadow-intensity="1"
-        shadow-softness="1"
-        ar
-        ar-modes="webxr scene-viewer quick-look"
-        ar-scale="fixed"
-        ar-placement="floor">
-        <div class="progress" slot="progress-bar"><span></span></div>
-        <span slot="ar-button" hidden></span>
-      </model-viewer>
+<main class="app">
+  <div class="stage" id="stage">
+    <div class="free" id="free" aria-hidden="true"><img class="poster" src="assets/poster.webp" alt=""></div>
+    <canvas id="view" aria-label="Koltuğun 3D görünümü. Döndürmek için sürükleyin."></canvas>
+    <svg class="annot" id="annot" aria-hidden="true"></svg>
+    <div class="tags" id="tags" aria-hidden="true"></div>
+    <div class="loader" role="status" aria-live="polite">
+      <span>Model yükleniyor <b>%0</b></span>
+      <div class="bar"><i></i></div>
     </div>
+  </div>
 
-    <div class="bar">
-      <p class="hint">Döndürmek için sürükleyin, yakınlaştırmak için kaydırın ya da iki parmakla açın</p>
-      <button class="ar-button" id="ar-button" type="button" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4Z"/><path d="M4 7.4 12 12l8-4.6M12 12v9.2"/></svg>
-        Odanızda görün
+  <header class="brand">
+    <h1>Calitte Sporte SRT <span>Aytaşı</span></h1>
+  </header>
+
+  <section class="dock" id="dock" aria-label="Görünümler">
+    <div class="modes" role="tablist" aria-label="Görünüm seçin">
+      <button type="button" role="tab" id="tab-incele" data-mode="incele" aria-controls="pane-incele">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 19.6 7.6v8.8L12 20.8l-7.6-4.4V7.6Z"/><path d="m4.4 7.6 7.6 4.4 7.6-4.4M12 12v8.8"/></svg>
+        <span>İncele</span>
+      </button>
+      <button type="button" role="tab" id="tab-sana-gore" data-mode="sana-gore" aria-controls="pane-sana-gore">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M12 8.6v6.2M8 10.6l4 1.4 4-1.4M9.4 21l2.6-6.2 2.6 6.2"/></svg>
+        <span>Sana göre</span>
+      </button>
+      <button type="button" role="tab" id="tab-hareketler" data-mode="hareketler" aria-controls="pane-hareketler">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c3.6-.4 6-2.4 7.4-6.4S16 6 19.5 5"/><path d="M16.6 4.2 19.6 5l-.9 3"/></svg>
+        <span>Hareketler</span>
+      </button>
+      <button type="button" role="tab" id="tab-olculer" data-mode="olculer" aria-controls="pane-olculer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.5 16.5 4l3.5 3.5L7.5 20Z"/><path d="m8 12.5 1.8 1.8M10.8 9.7l1.3 1.3M13.6 6.9l1.8 1.8"/></svg>
+        <span>Ölçüler</span>
       </button>
     </div>
 
-    <details class="dims">
-      <summary><span>Ürün ölçüleri <small>(katalog değerleri)</small></span></summary>
-      <dl>
-        <dt>Toplam yükseklik</dt><dd>135–145&nbsp;cm</dd>
-        <dt>Kolçaktan kolçağa</dt><dd>80&nbsp;cm</dd>
-        <dt>Oturak (en × derinlik)</dt><dd>55 × 55&nbsp;cm</dd>
-        <dt>Sırtlık (en × boy)</dt><dd>50 × 90&nbsp;cm</dd>
-        <dt>Kolçak yüksekliği</dt><dd>65–75&nbsp;cm</dd>
-        <dt>Yıldız ayak çapı</dt><dd>68,5&nbsp;cm</dd>
-        <dt>Azami sırt yatışı</dt><dd>170°</dd>
-        <dt>Taşıma kapasitesi</dt><dd>130&nbsp;kg</dd>
-      </dl>
-      <p class="note">4D kolçak</p>
-    </details>
+    <div class="panes" id="panes">
+      <section class="pane" id="pane-incele" role="tabpanel" aria-labelledby="tab-incele">
+        <p class="lead">Sürükleyip çevirin, iki parmakla yakınlaştırın.</p>
+        <p class="facts">170° yatış · 4D kolçak · Entegre bel desteği</p>
+        <a class="ar" id="ar" hidden>
+          <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4Z'/%3E%3Cpath d='M4 7.4 12 12l8-4.6M12 12v9.2'/%3E%3C/svg%3E" alt="" width="20" height="20">
+          <span>Odanızda görün</span>
+        </a>
+      </section>
 
-    <!-- Yapılandırıcı yayına alınınca "hidden" kaldırılacak. -->
-    <div class="config-wrap">
-      <a class="config-link" id="config-link" href="ayarla/" hidden>Ayarlanabilir sürümü açın</a>
+      <section class="pane" id="pane-sana-gore" role="tabpanel" aria-labelledby="tab-sana-gore">
+        <div class="fit-head">
+          <label for="boy">Boyunuz?</label>
+          <output id="boyOut" for="boy"><b>175</b> cm</output>
+        </div>
+        <input type="range" id="boy" min="150" max="200" step="1" value="175" aria-valuetext="175 santimetre">
+        <div class="presets" role="radiogroup" aria-label="Önerilen oturuş">
+          <span class="presets-label">Önerilen</span>
+          <button type="button" role="radio" data-preset="calisma" aria-checked="true">Çalışma</button>
+          <button type="button" role="radio" data-preset="oyun" aria-checked="false">Oyun</button>
+          <button type="button" role="radio" data-preset="dinlenme" aria-checked="false">Dinlenme</button>
+        </div>
+        <ul class="tips" id="tips" aria-live="polite"></ul>
+        <div class="fine-row">
+          <p class="fine">Genel ergonomik oranlara dayanır, tıbbi tavsiye değildir.</p>
+          <button type="button" class="toggle" id="manToggle" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M12 8.6v6.2M8 10.6l4 1.4 4-1.4M9.4 21l2.6-6.2 2.6 6.2"/></svg>
+            <span>Manken</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="pane" id="pane-hareketler" role="tabpanel" aria-labelledby="tab-hareketler">
+        <div class="cards">
+          <button type="button" class="card" data-demo="yukseklik" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v17M8.5 7 12 3.5 15.5 7M8.5 17l3.5 3.5 3.5-3.5"/></svg>
+            <b>Yükseklik</b>
+            <span>Gazlı amortisör, 10&nbsp;cm</span>
+          </button>
+          <button type="button" class="card" data-demo="yatis" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V9.5M6 20h12"/><path d="M6 20 17.5 9"/><path d="M6 13.5a6.5 6.5 0 0 1 4.6 1.9"/></svg>
+            <b>Sırt yatışı</b>
+            <span>En fazla 170°</span>
+          </button>
+          <button type="button" class="card" data-demo="sallanma" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15.5c2.7 2.6 13.3 2.6 16 0"/><path d="M7 11.5l5-6 5 6"/></svg>
+            <b>Sallanma</b>
+            <span>Sallanma modu <i>temsilî</i></span>
+          </button>
+          <button type="button" class="card" data-demo="kolcak" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/><path d="m9.5 6.5 2.5-2.5 2.5 2.5M9.5 17.5l2.5 2.5 2.5-2.5M6.5 9.5 4 12l2.5 2.5M17.5 9.5 20 12l-2.5 2.5"/></svg>
+            <b>4D kolçak</b>
+            <span><i class="nb">Yukarı-aşağı,</i> <i class="nb">ileri-geri,</i> <i class="nb">içe-dışa,</i> açı</span>
+          </button>
+        </div>
+        <p class="now" id="demoNow" aria-live="polite"></p>
+      </section>
+
+      <section class="pane" id="pane-olculer" role="tabpanel" aria-labelledby="tab-olculer">
+        <p class="lead">Ölçüler katalogdan alındı. Çizgiler yalnızca yeri gösterir.</p>
+      </section>
     </div>
 
-    <footer class="foot">
-      3D model: <a href="/">Hakan Demirciçeşmesi</a> · <a href="mailto:hakandemircitasarim@gmail.com">hakandemircitasarim@gmail.com</a>
-    </footer>
-  </div>
-
-  <script type="module">
-    const viewer = document.getElementById('viewer');
-
-    // Etiketler: konum ve normal model koordinatında (metre). Boş bırakılan gösterilmez.
-    // Yeni konum almak için sayfayı ?yerlestir=1 ile açıp modele tıklayın.
-    const HOTSPOTS = [
-      { id: 'bel-destegi', label: 'Entegre bel desteği', position: '-0.1100m 0.5600m -0.0061m', normal: '-0.1060m 0.1785m 0.9782m', side: 'left', min: 0.55 },
-      { id: 'kolcak', label: '4D kolçak', position: '0.3300m 0.6509m 0.0996m', normal: '0.0045m 0.9997m 0.0229m', facing: [0.6, 0.5, 0.6], min: 0.15 },
-      { id: 'sirt-yatisi', label: 'Sırt yatışı', note: '(katalog: 170°)', position: '0.2298m 0.8500m -0.1500m', normal: '0.9929m 0.0714m -0.0956m', side: 'left-narrow', min: 0.35 },
-    ];
-    // facing + min: etiket, yüzey kameraya yeterince döndüğünde görünür
-    // (dönerken başka parçaların üstünde asılı kalmasın diye).
-    const spots = [];
-
-    for (const h of HOTSPOTS) {
-      if (!h.position) continue;
-      const b = document.createElement('div');
-      b.className = 'hotspot' + (h.side ? ' ' + h.side : '');
-      b.slot = 'hotspot-' + h.id;
-      b.dataset.position = h.position;
-      b.dataset.normal = h.normal;
-      b.dataset.visibilityAttribute = 'visible';
-      const label = document.createElement('span');
-      label.className = 'label';
-      label.textContent = h.label;
-      if (h.note) {
-        const small = document.createElement('small');
-        small.textContent = h.note;
-        label.append(small);
-      }
-      b.append(label);
-      viewer.append(b);
-      const f = h.facing || h.normal.split(/\s+/).map(parseFloat);
-      const len = Math.hypot(f[0], f[1], f[2]);
-      spots.push({ el: b, f: f.map((x) => x / len), min: h.min || 0 });
-    }
-
-    const facingLoop = () => {
-      const o = viewer.getCameraOrbit();
-      const th = o.theta - viewer.turntableRotation;
-      const s = Math.sin(o.phi);
-      const d = [s * Math.sin(th), Math.cos(o.phi), s * Math.cos(th)];
-      for (const sp of spots) sp.el.classList.toggle('away', sp.f[0] * d[0] + sp.f[1] * d[1] + sp.f[2] * d[2] < sp.min);
-      requestAnimationFrame(facingLoop);
-    };
-    viewer.addEventListener('load', () => requestAnimationFrame(facingLoop), { once: true });
-
-    // Yükleme çubuğu
-    const progress = viewer.querySelector('.progress');
-    const bar = progress.querySelector('span');
-    viewer.addEventListener('progress', (e) => {
-      const p = e.detail.totalProgress;
-      bar.style.width = (p * 100).toFixed(1) + '%';
-      progress.classList.toggle('done', p >= 1);
-    });
-
-    // Otomatik dönüş: ilk kullanıcı hareketinde durur.
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) viewer.autoRotate = false;
-    viewer.addEventListener('camera-change', (e) => {
-      if (e.detail.source === 'user-interaction' && viewer.autoRotate) viewer.autoRotate = false;
-    });
-
-    // AR düğmesi: yalnızca cihaz destekliyorsa görünür.
-    const arButton = document.getElementById('ar-button');
-    const syncAR = () => { arButton.hidden = !viewer.canActivateAR; };
-    arButton.addEventListener('click', () => viewer.activateAR());
-    viewer.addEventListener('load', syncAR);
-    viewer.addEventListener('ar-status', syncAR);
-    customElements.whenDefined('model-viewer').then(() => {
-      const box = viewer.shadowRoot && viewer.shadowRoot.querySelector('.slot.ar-button');
-      if (box) new MutationObserver(syncAR).observe(box, { attributes: true, attributeFilter: ['class'] });
-      syncAR();
-    });
-
-    // ?yerlestir=1 : modele tıklanan noktanın konum ve normalini gösterir.
-    if (new URLSearchParams(location.search).has('yerlestir')) {
-      viewer.autoRotate = false;
-      const out = document.createElement('div');
-      out.className = 'placer';
-      out.textContent = 'Modele tıklayın';
-      document.body.append(out);
-      viewer.addEventListener('click', (e) => {
-        const hit = viewer.positionAndNormalFromPoint(e.clientX, e.clientY);
-        if (!hit) return;
-        const f = (v) => `${v.x.toFixed(4)}m ${v.y.toFixed(4)}m ${v.z.toFixed(4)}m`;
-        out.textContent = `position: '${f(hit.position)}'\nnormal: '${f(hit.normal)}'`;
-        console.log(out.textContent);
-      });
-    }
-  </script>
+    <footer class="credit">3D model: <a href="/">Hakan Demirciçeşmesi</a> · <a href="mailto:hakandemircitasarim@gmail.com">hakandemircitasarim@gmail.com</a></footer>
+  </section>
+</main>
+<noscript><p class="noscript">3D görünüm için JavaScript gerekir.</p></noscript>
+<script type="module" src="assets/app.js"></script>
 </body>
 </html>
