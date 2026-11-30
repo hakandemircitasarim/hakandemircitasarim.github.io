@@ -2,176 +2,19 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Calitte Sporte SRT Aytaşı · Bana göre ayarla</title>
-<meta name="description" content="Calitte Sporte SRT Aytaşı oyuncu koltuğunu 3B olarak inceleyin, ayarlarını deneyin ve boyunuza göre önerilen ayarı görün.">
-<meta name="theme-color" content="#ebe9e5">
-<!-- the import map must come before any module preload -->
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
-  }
-}
-</script>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.core.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/libs/meshopt_decoder.module.js">
-<link rel="stylesheet" href="assets/style.css">
+<title>Calitte Sporte SRT · Aytaşı</title>
+<link rel="canonical" href="https://hakandemircitasarim.github.io/calitte/sporte-srt/#sana-gore">
+<meta http-equiv="refresh" content="0; url=../#sana-gore">
 <script>
-  // Start the model download right away, in parallel with the script modules.
-  (function () {
-    var bar = null, txt = null;
-    window.__chairProgress = 0;
-    window.__chairGLB = fetch('assets/chair.glb').then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      var total = +res.headers.get('Content-Length') || 0;
-      if (!res.body || !total || !window.ReadableStream) {
-        document.documentElement.className += ' glb-indeterminate';
-        return res.arrayBuffer();
-      }
-      var reader = res.body.getReader(), chunks = [], got = 0;
-      function pump() {
-        return reader.read().then(function (r) {
-          if (r.done) {
-            var out = new Uint8Array(got), o = 0;
-            chunks.forEach(function (c) { out.set(c, o); o += c.length; });
-            return out.buffer;
-          }
-          chunks.push(r.value); got += r.value.length;
-          window.__chairProgress = got / total;
-          bar = bar || document.querySelector('.loader i');
-          txt = txt || document.querySelector('.loader b');
-          if (bar) bar.style.transform = 'scaleX(' + window.__chairProgress + ')';
-          if (txt) txt.textContent = '%' + Math.round(window.__chairProgress * 100);
-          return pump();
-        });
-      }
-      return pump();
-    });
-    window.__chairGLB.catch(function () {});
-  })();
+  // Eski "ayarla" adresi: tek sayfanın "Sana göre" bölümüne gider (?embed=1 korunur).
+  var q = new URLSearchParams(location.search).get('embed') === '1' ? '?embed=1' : '';
+  location.replace('../' + q + '#sana-gore');
 </script>
+<style>body{margin:0;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#efeeea;color:#464a51;display:grid;place-items:center;min-height:100vh}a{color:#17191c}</style>
 </head>
 <body>
-<main class="app">
-  <section class="stage" aria-label="Koltuğun 3B görünümü">
-    <header class="title">
-      <p class="eyebrow">Ayar simülatörü</p>
-      <h1>Calitte Sporte SRT <span>Aytaşı</span></h1>
-    </header>
-    <img class="poster" src="assets/poster.webp" alt="" aria-hidden="true">
-    <canvas id="view" aria-label="Koltuğu döndürmek için sürükleyin"></canvas>
-    <div class="loader" role="status" aria-live="polite">
-      <span>Model yükleniyor <b>%0</b></span>
-      <div class="bar"><i></i></div>
-    </div>
-    <p class="hint">Döndürmek için sürükleyin</p>
-    <div class="views" role="group" aria-label="Kamera">
-      <button type="button" class="auto" data-auto aria-pressed="true" title="Kamera, ayarladığınız parçaya kendiliğinden döner">Otomatik</button>
-      <span class="sep" aria-hidden="true"></span>
-      <button type="button" data-view="front34" aria-pressed="true">Çapraz</button>
-      <button type="button" data-view="side" aria-pressed="false">Yan</button>
-      <button type="button" data-view="front" aria-pressed="false">Ön</button>
-      <button type="button" data-view="back34" aria-pressed="false">Arka</button>
-    </div>
-  </section>
-
-  <aside class="panel">
-    <section class="card fit" aria-labelledby="fit-h">
-      <h2 id="fit-h">Bana göre ayarla</h2>
-      <p class="lead">Boyunuzu ve kilonuzu girin, koltuk size göre ayarlansın.</p>
-      <form id="fitForm" novalidate>
-        <label class="num">
-          <span>Boy</span>
-          <input id="inH" name="boy" type="number" inputmode="numeric" min="150" max="200" step="1" value="175" required>
-          <em>cm</em>
-        </label>
-        <label class="num">
-          <span>Kilo</span>
-          <input id="inW" name="kilo" type="number" inputmode="numeric" min="40" max="150" step="1" value="75" required>
-          <em>kg</em>
-        </label>
-        <button type="submit" class="primary">Ayarla</button>
-      </form>
-      <p class="warn" id="fitWarn" hidden></p>
-      <div class="result" id="fitResult" hidden>
-        <div class="result-head">
-          <h3>Önerilen ayar</h3>
-          <button type="button" class="link" id="fitApply" hidden>Öneriye dön</button>
-        </div>
-        <dl id="fitList"></dl>
-        <p class="note">Genel ergonomik oranlara dayanır, tıbbi tavsiye değildir.</p>
-        <div id="fitNotes"></div>
-      </div>
-    </section>
-
-    <section class="card controls" aria-labelledby="ctl-h">
-      <div class="card-head">
-        <h2 id="ctl-h">Ayarlar</h2>
-        <button type="button" class="ghost" id="reset">Sıfırla</button>
-      </div>
-
-      <h3 class="group">Oturak</h3>
-      <div class="ctrl" data-key="seat">
-        <label for="c-seat">Yükseklik</label><output for="c-seat"></output>
-        <input id="c-seat" type="range" min="0" max="10" step="0.1" value="0">
-        <small data-sub></small>
-      </div>
-      <div class="ctrl" data-key="tilt">
-        <label for="c-tilt">Sallanma <i class="tag">temsilî</i></label><output for="c-tilt"></output>
-        <input id="c-tilt" type="range" min="0" max="12" step="0.5" value="0">
-      </div>
-
-      <h3 class="group">Sırtlık</h3>
-      <div class="ctrl" data-key="back">
-        <label for="c-back">Sırt açısı</label><output for="c-back"></output>
-        <input id="c-back" type="range" min="96" max="170" step="1" value="96">
-      </div>
-
-      <h3 class="group">Kolçaklar <span>4D</span></h3>
-      <div class="ctrl" data-key="armH">
-        <label for="c-armH">Yükseklik</label><output for="c-armH"></output>
-        <input id="c-armH" type="range" min="0" max="10" step="0.1" value="0">
-        <small data-sub>Yerden, oturak en alttayken</small>
-      </div>
-      <div class="ctrl" data-key="armD">
-        <label for="c-armD">İleri–geri <i class="tag">temsilî</i></label><output for="c-armD"></output>
-        <input id="c-armD" type="range" min="-3" max="3" step="0.1" value="0">
-      </div>
-      <div class="ctrl" data-key="armW">
-        <label for="c-armW">İçe–dışa <i class="tag">temsilî</i></label><output for="c-armW"></output>
-        <input id="c-armW" type="range" min="-2.5" max="2.5" step="0.1" value="0">
-      </div>
-      <div class="ctrl" data-key="armA">
-        <label for="c-armA">Açı <i class="tag">temsilî</i></label><output for="c-armA"></output>
-        <input id="c-armA" type="range" min="-15" max="15" step="1" value="0">
-      </div>
-      <p class="fine">Temsilî: katalogda aralığı verilmeyen hareketler tipik değerlerle gösterilir.</p>
-    </section>
-
-    <section class="card specs" aria-labelledby="spec-h">
-      <h2 id="spec-h">Ölçüler</h2>
-      <dl>
-        <div><dt>Toplam yükseklik</dt><dd>135–145 cm</dd></div>
-        <div><dt>Oturak</dt><dd>55 × 55 cm</dd></div>
-        <div><dt>Sırtlık</dt><dd>50 × 90 cm</dd></div>
-        <div><dt>Kolçak yüksekliği</dt><dd>65–75 cm</dd></div>
-        <div><dt>Kolçaktan kolçağa</dt><dd>80 cm</dd></div>
-        <div><dt>Yıldız ayak</dt><dd>Ø 68,5 cm</dd></div>
-        <div><dt>Sırt yatışı</dt><dd>170°'ye kadar</dd></div>
-        <div><dt>Kolçak</dt><dd>4D</dd></div>
-        <div><dt>Bel desteği</dt><dd>Entegre</dd></div>
-        <div><dt>Taşıma kapasitesi</dt><dd>130 kg</dd></div>
-      </dl>
-    </section>
-  </aside>
-</main>
-<noscript><p class="noscript">3B görünüm için JavaScript gerekir.</p></noscript>
-<script type="module" src="assets/app.js"></script>
+<p><a href="../#sana-gore">Sayfaya gidin</a></p>
 </body>
 </html>
