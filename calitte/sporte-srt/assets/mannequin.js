@@ -1,6 +1,6 @@
 // Seated reference figure: a frosted, artist's-mannequin style body that sits in the chair.
-// Proportions are fractions of stature (standard anthropometric ratios), slightly slimmed for a
-// stylised figure. The pose is solved against the real chair surfaces (seat top, backrest front,
+// Segment lengths are fractions of stature from standard 50th-percentile data (ISO 7250,
+// Drillis–Contini). The pose is solved against the real chair surfaces (seat top, backrest front,
 // armrest pads) every time the chair or the stature changes, so it follows the chair as it moves.
 import * as THREE from 'three';
 
@@ -8,21 +8,42 @@ const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// Body ratios (x stature). Torso offsets are from the midpoint of the hip joints, in the torso frame.
+// Body ratios (x stature H). Seated landmarks above the compressed seat, trunk upright:
+//   sitting height 0.52 · shoulder (acromion) 0.34 · elbow rest 0.133 · nape 0.42
+//   popliteal 0.25 + shoe · buttock–popliteal 0.28 · buttock–knee 0.34
+// Torso offsets are from the midpoint of the hip joints, in the torso frame (y up the trunk, z forward).
 export const R = {
+  hipAboveSeat: 0.05,             // hip joint centres above the compressed seat
+  buttock: 0.065,                 // back of the buttocks behind the hip joints
   hipHalf: 0.050, kneeHalf: 0.062, ankleHalf: 0.066,
-  hipAboveSeat: 0.054,
-  thigh: 0.245, shank: 0.243,
-  ankleH: 0.052,                  // ankle joint above the floor with the foot flat (incl. a shoe-like sole)
-  pelvis: [0, 0.015, -0.012],     // pelvis egg centre
+  thigh: 0.245, shank: 0.246,     // hip joint–knee joint, knee joint–ankle joint
+  kneeR: 0.035,                   // back of the knee (thigh underside) below the knee joint
+  ankleH: 0.053,                  // ankle joint above the floor, foot flat: 0.039 + a 0.014 shoe sole (≈2.5 cm)
+  pelvis: [0, 0.016, -0.004],     // pelvis egg centre (half sizes 0.09 · 0.066 · 0.061)
   lumbar: [0, 0.094, -0.03],      // waist ball centre
-  chest: [0, 0.228, -0.022],      // chest egg centre
-  shoulder: [0.112, 0.275, -0.012],
-  neckBase: [0, 0.312, -0.016],
-  neck: 0.036, headUp: 0.056,
-  upperArm: 0.172, forearm: 0.146, hand: 0.098,
-  elbowR: 0.0235,
+  chest: [0, 0.22, -0.022],       // chest egg centre
+  shoulder: [0.105, 0.265, -0.012], shoulderR: 0.028,   // joint centre; acromion = joint + ball radius
+  neckBase: [0, 0.285, -0.016], neck: 0.095, headUp: 0.026,
+  nape: 0.37,                     // back of the neck, above the hip joints along the trunk
+  upperArm: 0.163, forearm: 0.146, hand: 0.098,
+  elbowR: 0.0195,                 // elbow underside below the elbow joint
 };
+export const SHOE = 0.025;        // metres, for the seat-height rule (popliteal height + shoe)
+
+// radius profiles (x H) along each limb, shared by the meshes and the solver
+const PROF = {
+  thigh: [[0, 0.05], [0.3, 0.047], [1, 0.035]],
+  shank: [[0, 0.032], [0.28, 0.034], [1, 0.019]],
+  upper: [[0, 0.029], [0.25, 0.03], [1, 0.0195]],
+  fore: [[0, 0.0195], [0.3, 0.0215], [1, 0.015]],
+  neck: [[0, 0.026], [1, 0.021]],
+};
+function profAt(prof, t) {
+  let k = 0; while (k < prof.length - 2 && prof[k + 1][0] < t) k++;
+  const [ta, ra] = prof[k], [tb, rb] = prof[k + 1];
+  const u = clamp((t - ta) / (tb - ta), 0, 1);
+  return lerp(ra, rb, u * u * (3 - 2 * u));
+}
 
 /* ---------------- geometry (unit stature; parts are scaled by H when placed) ---------------- */
 function limb(len, prof, seg = 28) {
@@ -31,13 +52,7 @@ function limb(len, prof, seg = 28) {
   const r0 = prof[0][1], r1 = prof[prof.length - 1][1];
   for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + (i / 8) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.cos(a) * r0, Math.sin(a) * r0)); }
   const N = 24;
-  for (let i = 1; i < N; i++) {
-    const t = i / N;
-    let k = 0; while (k < prof.length - 2 && prof[k + 1][0] < t) k++;
-    const [ta, ra] = prof[k], [tb, rb] = prof[k + 1];
-    const u = clamp((t - ta) / (tb - ta), 0, 1), sm = u * u * (3 - 2 * u);
-    pts.push(new THREE.Vector2(lerp(ra, rb, sm), t * len));
-  }
+  for (let i = 1; i < N; i++) pts.push(new THREE.Vector2(profAt(prof, i / N), (i / N) * len));
   for (let i = 0; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.cos(a) * r1, len + Math.sin(a) * r1)); }
   pts[0].x = 0; pts[pts.length - 1].x = 0;
   return new THREE.LatheGeometry(pts, seg);
@@ -92,6 +107,7 @@ function decimate(arr, n) {
   for (let i = 0; i < n; i++) out.push(arr[Math.floor(i * step)]);
   return out;
 }
+const THIGH_T = [0.16, 0.22, 0.28, 0.34, 0.40, 0.46, 0.52, 0.58, 0.64, 0.70, 0.76, 0.82, 0.88, 0.94];
 
 export class Mannequin {
   constructor() {
@@ -117,31 +133,33 @@ export class Mannequin {
     dm.frustumCulled = false; cm.frustumCulled = false;
     this.group.add(dm);
     this.parts[name] = dm;
-    if (filter) {
-      const p = geo.attributes.position, out = [];
-      const v = new THREE.Vector3();
-      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (filter(v)) out.push(v.clone()); }
-      this.samples[name] = decimate(out, n);
-    }
+    if (filter) this._sample(name, geo, filter, n);
     return dm;
+  }
+  _sample(key, geo, filter, n) {
+    const p = geo.attributes.position, out = [];
+    const v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (filter(v)) out.push(v.clone()); }
+    this.samples[key] = decimate(out, n);
   }
 
   _build() {
-    this._part('pelvis', egg(0.09, 0.068, 0.07, -0.22), (v) => v.y < 0.01 || v.z < -0.03, 160);
+    const pelvis = egg(0.09, 0.066, 0.061, -0.22);
+    this._part('pelvis', pelvis, (v) => v.z < -0.025, 140);        // back of the pelvis (backrest contact)
+    this._sample('pelvisSeat', pelvis, (v) => v.y < -0.04, 90);     // buttocks (seat contact)
     this._part('waist', (() => { const g = ball(0.05); g.scale(1.3, 1.0, 0.92); return g; })(), (v) => v.z < 0, 60);
-    this._part('chest', egg(0.096, 0.1, 0.064, 0.2), (v) => v.z < 0, 140);
-    this._part('neck', limb(R.neck + 0.01, [[0, 0.025], [1, 0.022]]));
+    this._part('chest', egg(0.096, 0.096, 0.064, 0.2), (v) => v.z < 0 && v.y > -0.015, 140);   // upper back: shoulder blades
+    this._part('neck', limb(R.neck + 0.012, PROF.neck), (v) => v.z < -0.012, 60);
     this._part('head', (() => { const g = egg(0.043, 0.064, 0.053, 0.2); g.rotateX(-0.24); g.translate(0, 0, 0.004); return g; })(), (v) => v.z < 0.01, 60);
     for (const s of ['L', 'R']) {
-      this._part('shoulder' + s, ball(0.031));
-      this._part('upper' + s, limb(R.upperArm, [[0, 0.03], [0.25, 0.031], [1, 0.023]]));
+      this._part('shoulder' + s, ball(R.shoulderR));
+      this._part('upper' + s, limb(R.upperArm, PROF.upper));
       this._part('elbow' + s, ball(R.elbowR));
-      this._part('fore' + s, limb(R.forearm, [[0, 0.0235], [0.3, 0.025], [1, 0.0165]]));
+      this._part('fore' + s, limb(R.forearm, PROF.fore));
       this._part('hand' + s, (() => { const g = egg(0.0195, 0.046, 0.0095, 0.12); g.translate(0, 0.043, 0); return g; })());
-      // thigh local +Z points down (see _limbBasis with hint -Y), so the underside is z > 0
-      this._part('thigh' + s, limb(R.thigh, [[0, 0.047], [0.3, 0.044], [1, 0.031]]), (v) => v.z > 0.01 && v.y > -0.01, 70);
-      this._part('knee' + s, ball(0.031));
-      this._part('shank' + s, limb(R.shank, [[0, 0.03], [0.28, 0.033], [1, 0.018]]));
+      this._part('thigh' + s, limb(R.thigh, PROF.thigh));
+      this._part('knee' + s, ball(0.034));
+      this._part('shank' + s, limb(R.shank, PROF.shank));
       this._part('ankle' + s, ball(0.02));
       this._part('foot' + s, (() => {
         // shoe-last shape along +Z; flat sole at y = -ankleH (foot frame origin = ankle joint)
@@ -192,12 +210,13 @@ export class Mannequin {
   /**
    * Solve the seated pose against the chair (all positions in world space, metres).
    * env.seatTop(x, z)  -> seat top y at (x, z), or -Infinity off the seat
-   * env.backPen(p)     -> how far p is inside the backrest front (negative: in front of it)
+   * env.crestZ         -> z of the front roll's crest (the thighs may clear the seat beyond it)
+   * env.backPen(p)     -> how far p is inside the backrest front beyond what the padding gives
    * env.backN          -> backrest forward normal; env.lean -> backrest surface lean from vertical (rad)
    * env.pads.L / .R    -> { a, b }: rear and front points on the pad top centre line
-   * env.rest           -> head rests on the headrest (relax preset)
+   * env.rest           -> reclined style: the head rests back
    */
-  solve(env, H, dry = false) {
+  solve(env, H, dry = false, opts = {}) {
     const keepH = this.H;
     this.H = H;
     const s = H;
@@ -208,19 +227,60 @@ export class Mannequin {
     };
     const hipJ = (side, hip) => new THREE.Vector3((side === 'L' ? 1 : -1) * R.hipHalf * s, 0, 0).add(hip);
     const thighDir = (side, a) => new THREE.Vector3((side === 'L' ? 1 : -1) * (R.kneeHalf - R.hipHalf) / R.thigh, -Math.sin(a), Math.cos(a)).normalize();
-    const kneeTarget = (R.ankleH + R.shank * Math.cos(5 * DEG)) * s;
+    const TL = R.thigh * s;
+    const kneeTarget = (R.ankleH + R.shank) * s;       // knee joint height with the shank vertical, feet flat
 
-    let hip = new THREE.Vector3(0, env.seatTop(0, 0.1) + R.hipAboveSeat * s, 0.06);
-    let alpha = 3 * DEG, extra = 2 * DEG, iters = 8;
+    let hip = new THREE.Vector3(0, env.seatTop(0, 0.05) + R.hipAboveSeat * s, 0.0);
+    let alpha = 0, extra = 2 * DEG, iters = 18, seatFit = null;
     const nz = Math.max(0.35, env.backN.z);
-    const w = this._warm;
-    if (!dry && w && Math.abs(w.H - H) < 0.03 && Math.abs(w.lean - env.lean) < 4 * DEG) {
-      hip.copy(w.hip); alpha = w.alpha; extra = w.extra; iters = 4;
+    // start from a nearby earlier pose when there is one (the live figure, or a chained fit)
+    const w = opts.warm || (dry ? null : this._warm);
+    if (w && Math.abs(w.H - H) < 0.03 && Math.abs(w.lean - env.lean) < 4 * DEG) {
+      hip.copy(w.hip); alpha = w.alpha; extra = w.extra; iters = 6;
     }
+
+    // Seat: the buttocks sink 1.5–3.5 cm into the cushion; the thighs rest along their length
+    // (no gap from mid-thigh to the front roll's crest) and press into the soft front roll as needed
+    // to stay about level, knees at or a little below the hips.
+    const fitSeat = (hipZ, pTilt) => {
+      const base = new THREE.Vector3(0, 0, hipZ);
+      let pc = -Infinity;
+      for (const p of cloud('pelvisSeat', P(R.pelvis, pTilt, base), pTilt, [])) {
+        const top = env.seatTop(p.x, p.z);
+        if (top > -1) pc = Math.max(pc, top - p.y);
+      }
+      if (!Number.isFinite(pc)) return null;
+      let best = null;
+      const u = new THREE.Vector3();
+      const tryA = (a) => {
+        let yT = Infinity, yP = -Infinity;
+        for (const side of ['L', 'R']) {
+          const hj = hipJ(side, base), d = thighDir(side, a);
+          const [, bz] = Mannequin.limbBasis(d, NY);
+          for (const t of THIGH_T) {
+            u.copy(hj).addScaledVector(d, t * TL).addScaledVector(bz, profAt(PROF.thigh, t) * s);
+            const top = env.seatTop(u.x, u.z);
+            if (top < -1) continue;
+            const c = top - u.y;
+            if (t >= 0.3 && u.z <= env.crestZ) yT = Math.min(yT, c);
+            yP = Math.max(yP, c);
+          }
+        }
+        if (!Number.isFinite(yT)) return;
+        const y = Math.max(Math.min(yT + 0.002, pc - 0.015), pc - 0.035);
+        const gap = Math.max(0, y - yT - 0.002), sink = Math.max(0, yP - y);
+        const rise = -Math.sin(a) * TL;                     // knee joint above the hip joint
+        const cost = 10 * gap + 0.5 * sink + 3 * Math.max(0, sink - 0.03) + Math.max(0, rise) + 0.3 * Math.max(0, -rise - 0.02);
+        if (!best || cost < best.cost) best = { a, y, cost, gap, sink, rise };
+      };
+      for (let a = -12 * DEG; a <= 14.01 * DEG; a += 2 * DEG) tryA(a);
+      if (best) { const a0 = best.a; for (const da of [-1.5, -1, -0.5, 0.5, 1, 1.5]) tryA(a0 + da * DEG); }
+      return best;
+    };
 
     for (let it = 0; it < iters; it++) {
       const lean = env.lean + extra, pTilt = lean * 0.4, wTilt = lean * 0.7;
-      // 1) back: the pelvis may sink a little into the soft lumbar part, the chest only just touches
+      // 1) back: the pelvis goes all the way back into the lumbar cushion, the chest just touches
       const low = [], up = [];
       cloud('pelvis', P(R.pelvis, pTilt, hip), pTilt, low);
       cloud('waist', P(R.lumbar, wTilt, hip), wTilt, low);
@@ -231,67 +291,52 @@ export class Mannequin {
       // (backPen already subtracts the padding's give, so 0 = resting on it)
       const push = Math.max(penLow, penUp);
       if (Number.isFinite(push)) hip.z += clamp(push / nz, -0.08, 0.08);
-      // lean back a little more when the lower back is held off by the lumbar support
-      if (penUp < penLow - 0.004) extra = Math.min(extra + Math.min(2.5 * DEG, (penLow - penUp) * 4), 18 * DEG);
-      else if (penUp > penLow + 0.01) extra = Math.max(extra - 0.8 * DEG, 0);
-
-      // 2) seat: the pelvis part does not depend on the thigh angle
-      const base = new THREE.Vector3(hip.x, 0, hip.z);
-      let needPelvis = -Infinity;
-      for (const p of cloud('pelvis', P(R.pelvis, pTilt, base), pTilt, [])) {
-        const top = env.seatTop(p.x, p.z);
-        if (top > -1) needPelvis = Math.max(needPelvis, top - p.y);
-      }
-      // the buttocks carry the weight: the pelvis rests on the seat with a little cushion give, and
-      // the thighs may press into the front roll a bit more, but never lift the pelvis off the seat
-      const hipRest = needPelvis - 0.03;
-      const evalA = (a) => {
-        let need = -Infinity;
-        for (const side of ['L', 'R']) {
-          const hj = hipJ(side, base), d = thighDir(side, a);
-          const [bx, bz] = Mannequin.limbBasis(d, NY);
-          for (const p of this.samples['thigh' + side]) {
-            const wx = hj.x + (bx.x * p.x + d.x * p.y + bz.x * p.z) * s;
-            const wy = hj.y + (bx.y * p.x + d.y * p.y + bz.y * p.z) * s;
-            const wz = hj.z + (bx.z * p.x + d.z * p.y + bz.z * p.z) * s;
-            const top = env.seatTop(wx, wz);
-            if (top > -1) need = Math.max(need, top - wy);
-          }
-        }
-        const y = Math.max(hipRest, need - 0.035);
-        const lifted = y - hipRest;
-        const kneeY = y - Math.sin(a) * R.thigh * s;
-        return { a, y, kneeY, cost: Math.abs(kneeY - kneeTarget) + 4 * lifted + 0.03 * Math.abs(a - 3 * DEG) };
-      };
-      let best = null;
-      for (let a = -16 * DEG; a <= 26 * DEG; a += 2 * DEG) { const r = evalA(a); if (!best || r.cost < best.cost) best = r; }
-      for (let a = best.a - 1.5 * DEG; a <= best.a + 1.5 * DEG; a += 0.5 * DEG) { const r = evalA(a); if (r.cost < best.cost) best = r; }
-      if (Number.isFinite(best.y)) { hip.y = best.y; alpha = best.a; }
+      // the trunk turns until the upper back and the lower back both rest: further back when the
+      // upper back is off the backrest, more upright when it holds the pelvis off the lumbar cushion
+      // (damped, so the two contacts settle instead of see-sawing; the last pass only pushes)
+      const step = it < iters - 1 ? Math.min(1.2 * DEG, Math.abs(penUp - penLow) * 2) : 0;
+      if (penUp < penLow - 0.003) extra = Math.min(extra + step, 18 * DEG);
+      else if (penUp > penLow + 0.003) extra = Math.max(extra - step, -20 * DEG);
+      // 2) seat
+      const r = fitSeat(hip.z, pTilt);
+      if (r && Number.isFinite(r.y)) { hip.y = r.y; alpha = r.a; seatFit = r; }
     }
     const lean = env.lean + extra, pTilt = lean * 0.4, wTilt = lean * 0.7;
 
     // ---------------- legs ----------------
+    // shank as near vertical as the floor allows with the feet flat; forward only as far as the
+    // calf needs to clear the seat's front edge; toes down when the seat is too high
     const legs = {};
     let flat = true, toeOnly = false, dangling = false, kneesHigh = alpha < -7 * DEG;
+    const Ls = R.shank * s, ankleY = R.ankleH * s;
+    const shankAt = (knee, sx, b) => new THREE.Vector3(sx * R.ankleHalf * s, knee.y - Math.cos(b) * Ls, knee.z + Math.sin(b) * Ls);
+    const calfHits = (knee, ankle) => {
+      const d = new THREE.Vector3().subVectors(ankle, knee).normalize();
+      const back = new THREE.Vector3(0, -d.z, d.y);            // towards the calf (seat side), in the side plane
+      for (const t of [0.06, 0.14, 0.22, 0.3, 0.4]) {
+        const p = knee.clone().lerp(ankle, t).addScaledVector(back, profAt(PROF.shank, t) * s);
+        const top = env.seatTop(p.x, p.z);
+        if (top > -1 && top - p.y > 0.004) return true;
+      }
+      return false;
+    };
     for (const side of ['L', 'R']) {
       const sx = side === 'L' ? 1 : -1;
       const hj = hipJ(side, hip);
-      const knee = hj.clone().addScaledVector(thighDir(side, alpha), R.thigh * s);
-      const ankleY = R.ankleH * s, drop = knee.y - ankleY, Ls = R.shank * s;
-      let ankle, pitch = 0, beta;
-      if (drop <= Ls * 1.02) {
-        beta = Math.acos(clamp(drop / Ls, -1, 1));
-        ankle = new THREE.Vector3(sx * R.ankleHalf * s, ankleY, knee.z + Math.sin(beta) * Ls);
-      } else {
-        // seat too high for this leg: shank nearly vertical, toes reach down to the floor
-        beta = 3 * DEG;
-        ankle = new THREE.Vector3(sx * R.ankleHalf * s, knee.y - Math.cos(beta) * Ls, knee.z + Math.sin(beta) * Ls);
+      const knee = hj.clone().addScaledVector(thighDir(side, alpha), TL);
+      const drop = knee.y - ankleY;
+      let beta = drop < Ls ? Math.acos(clamp(drop / Ls, -1, 1)) : 0;
+      let ankle = shankAt(knee, sx, beta);
+      for (let i = 0; i < 40 && calfHits(knee, ankle); i++) { beta += DEG; ankle = shankAt(knee, sx, beta); }
+      let pitch = 0;
+      if (ankle.y > ankleY + 0.001) {
+        // the foot can't reach flat: toes down towards the floor
         const ty = (R.ankleH - 0.006) * s, tz = 0.105 * s;
         for (pitch = 0; pitch < 55 * DEG; pitch += 0.5 * DEG) if (ankle.y - ty * Math.cos(pitch) - tz * Math.sin(pitch) <= 0.001) break;
         const lift = ankle.y - ty * Math.cos(pitch) - tz * Math.sin(pitch);
         flat = false;
         if (lift > 0.01) dangling = true; else toeOnly = true;
-      }
+      } else ankle.y = Math.max(ankle.y, ankleY);
       if (beta > 32 * DEG) kneesHigh = true;
       legs[side] = { hj, knee, ankle, pitch, beta };
     }
@@ -310,96 +355,68 @@ export class Mannequin {
     };
     let hp, hoff = 0;
     if (env.rest) {
-      // the head stays about in line with the reclined torso and sinks a little into the soft neck
-      // pillow; it tips forward only a few degrees, after that the neck eases forward instead
+      // the head stays about in line with the reclined trunk and rests back; it tips forward only
+      // a few degrees, after that the neck eases forward instead
       const thr = 0.01;
       hp = lean - 2 * DEG;
       for (let i = 0; i < 7 && headPen(hp) > thr; i++) hp -= 1.5 * DEG;
       for (let i = 0; i < 8 && headPen(hp, hoff) > thr; i++) hoff += 0.004 * s;
       for (let i = 0; i < 5 && headPen(hp, hoff) < -0.006; i++) hp += 1.5 * DEG;
     } else {
+      // upright styles: the head is carried upright above the neck pillow (soft, it gives a little)
       hp = lean * 0.3;
-      for (let i = 0; i < 30 && headPen(hp) > 0.002; i++) hp -= 2 * DEG;
+      for (let i = 0; i < 30 && headPen(hp) > 0.012; i++) hp -= 2 * DEG;
     }
     const head = headAt(hp, hoff);
     const headTouch = headPen(hp, hoff) > -0.02;
+    // nape: back of the neck at R.nape along the trunk
+    const tn = (R.nape - R.neckBase[1]) / R.neck;
+    const nape = neckB.clone().lerp(head.neckTop, tn).addScaledVector(fwdT, -profAt(PROF.neck, tn) * s);
 
     // ---------------- arms ----------------
+    // The forearm rests along the pad (wrist on its centre line), the elbow on the pad or just
+    // behind it, the upper arm keeps its length; of those, the elbow closest to 90°.
     const arms = {};
     let elbowAngle = 0, onPads = true, stretchMax = 0;
-    for (const side of ['L', 'R']) {
+    for (const side of (opts.arms === false ? [] : ['L', 'R'])) {
       const sx = side === 'L' ? 1 : -1;
       const S = P([sx * R.shoulder[0], R.shoulder[1], R.shoulder[2]], lean, hip);
       const pad = env.pads[side];
       const L = R.upperArm * s, Lf = R.forearm * s;
       const dir = new THREE.Vector3().subVectors(pad.b, pad.a); const padLen = dir.length(); dir.normalize();
-      const at = (t, r = R.elbowR) => { const e = pad.a.clone().addScaledVector(dir, t * padLen); e.y += r * s; return e; };
-      const inward = new THREE.Vector3(-sx, 0, 0);
-      // reclined: the pads stay with the seat, so the elbows cannot reach them. The forearm lies
-      // along the pad, the elbow just behind or over its rear end, the upper arm runs back up to the
-      // shoulder (wrist on the pad centre line; the elbow never sinks into the pad)
-      let rest = null;
-      if (env.rest) {
-        // (the wrist may reach a little past the front edge; the elbow may sit a little outward)
-        const fwd = dir.clone().setY(0).normalize(), out = inward.clone().negate(), rW = 0.0175, rE = 0.0245;
-        const d = new THREE.Vector3();
-        let be2 = Infinity;
-        for (let t = 0.3; t <= 1.2001; t += 0.02) {
-          const Wt = at(t, rW);
-          for (let th = 0; th <= 30; th += 2) {
-            for (let k = 0; k < 4; k++) {
-              d.copy(fwd).multiplyScalar(-Math.cos(th * DEG)).addScaledVector(Y, Math.sin(th * DEG)).addScaledVector(out, k * 0.09).normalize();
-              const Et = Wt.clone().addScaledVector(d, Lf);
-              const tE = t + (Lf * d.dot(dir)) / padLen;
-              if (tE > -0.02 * s / padLen && Et.y < at(clamp(tE, 0, 1), rE).y - 1e-4) continue;
-              const err = Math.abs(Et.distanceTo(S) - L) + 0.0004 * th * s + 0.02 * s * Math.max(0, t - 1) + 0.004 * s * k;
-              if (err < be2) { be2 = err; rest = { W: Wt, E: Et }; }
-            }
-          }
-        }
-      }
-      // a) elbow on the pad, where the upper arm keeps its length (not further forward than needed)
-      let bt = 0.06, be = Infinity;
-      for (let t = 0.0; t <= 0.62; t += 0.01) {
-        const err = Math.abs(at(t).distanceTo(S) - L);
-        if (err < be - 1e-4) { be = err; bt = t; }
-      }
-      let E = at(bt), W, fd;
-      if (rest) {
-        onPads = false;
-        E = rest.E; W = rest.W;
-        fd = new THREE.Vector3().subVectors(W, E).setY(0).normalize();
-      } else if (be < 0.035 * s) {
-        fd = dir.clone().setY(0).normalize().addScaledVector(inward, 0.1).normalize();
-        W = E.clone().addScaledVector(fd, Lf);
-      } else {
-        // b) reclined: the pad is out of the elbow's reach, so the elbow hangs behind it and the
-        //    forearm reaches forward to rest on the pad
-        onPads = false;
-        const toPad = new THREE.Vector3().subVectors(at(0), S);
-        E = S.clone().addScaledVector(toPad.normalize(), L);
-        let wt = 0.95, we = Infinity;
-        for (let t = 0.1; t <= 1.0; t += 0.01) { const err = Math.abs(at(t, 0.018).distanceTo(E) - Lf); if (err < we) { we = err; wt = t; } }
-        W = at(wt, 0.018);
-        if (we > 0.02 * s) W = E.clone().addScaledVector(new THREE.Vector3().subVectors(W, E).normalize(), Lf);
-        fd = new THREE.Vector3().subVectors(W, E).setY(0).normalize();
-      }
-      const stretch = E.distanceTo(S) / L;
-      stretchMax = Math.max(stretchMax, Math.abs(stretch - 1));
-      // the hand lies on the pad while the wrist is above it, and droops once past the front edge
-      let Wh = W, droop;
-      if (rest) {
-        // flat on the pad, fingers easing down where they reach past its front edge
-        const handLen = 0.092 * s, over = new THREE.Vector3().subVectors(W, pad.b).dot(dir) + handLen;
-        droop = 0.08 + 0.3 * clamp((over - 0.4 * handLen) / (0.4 * handLen), 0, 1);
-        Wh = W.clone(); Wh.y -= 0.005 * s;
-      } else {
-        const past = new THREE.Vector3().subVectors(W, pad.b).dot(dir) + 0.03 * s;
-        droop = 0.36 * clamp(past / (0.05 * s), 0, 1);
-      }
+      const at = (t, r) => { const e = pad.a.clone().addScaledVector(dir, t * padLen); e.y += r * s; return e; };
+      const inward = new THREE.Vector3(-sx, 0, 0), out = inward.clone().negate();
+      const fwd = dir.clone().setY(0).normalize(), rW = 0.0215, rE = R.elbowR;   // (rW: the forearm's thickest part rests)
+      const d = new THREE.Vector3(), ua = new THREE.Vector3(), fa = new THREE.Vector3();
+      let best = null;
+      const tryArm = (t, th, k) => {
+        if (t < 0.3 || t > 1.2001 || th < 0 || th > 30 || k < 0 || k > 3) return;
+        const Wt = at(t, rW);
+        d.copy(fwd).multiplyScalar(-Math.cos(th * DEG)).addScaledVector(Y, Math.sin(th * DEG)).addScaledVector(out, k * 0.09).normalize();
+        const Et = Wt.clone().addScaledVector(d, Lf);
+        const tE = t + (Lf * d.dot(dir)) / padLen;
+        if (tE > -0.02 * s / padLen && Et.y < at(clamp(tE, 0, 1), rE).y - 1e-4) return;   // never into the pad
+        ua.subVectors(S, Et).normalize(); fa.subVectors(Wt, Et).normalize();
+        const ang = Math.acos(clamp(ua.dot(fa), -1, 1)) / DEG;
+        const err = Math.abs(Et.distanceTo(S) - L) + 0.0004 * th * s + 0.02 * s * Math.max(0, t - 1)
+          + 0.004 * s * k + 0.0002 * s * Math.max(0, ang - 90) + 0.0006 * s * Math.max(0, 90 - ang)
+          + 0.002 * s * Math.max(0, -tE) * padLen / (0.1 * s);
+        if (!best || err < best.err) best = { err, W: Wt, E: Et, tE, ang, t, th, k };
+      };
+      for (let t = 0.3; t <= 1.2001; t += 0.05) for (let th = 0; th <= 30; th += 4) for (let k = 0; k < 4; k++) tryArm(t, th, k);
+      const c = best;
+      for (let t = c.t - 0.04; t <= c.t + 0.0401; t += 0.01) for (let th = c.th - 3; th <= c.th + 3; th += 1) tryArm(t, th, c.k);
+      const E = best.E, W = best.W;
+      if (best.tE < 0) onPads = false;
+      const fd = new THREE.Vector3().subVectors(W, E).setY(0).normalize();
+      stretchMax = Math.max(stretchMax, Math.abs(E.distanceTo(S) / L - 1));
+      // the hand lies flat on the pad, fingers easing down where they reach past its front edge
+      const handLen = 0.092 * s, over = new THREE.Vector3().subVectors(W, pad.b).dot(dir) + handLen;
+      const droop = 0.08 + 0.3 * clamp((over - 0.4 * handLen) / (0.4 * handLen), 0, 1);
+      const Wh = W.clone(); Wh.y -= 0.004 * s;
       const hd = fd.clone().addScaledVector(inward, 0.16).add(new THREE.Vector3(0, -droop, 0)).normalize();
-      arms[side] = { S, E, W, hd, Wh };
-      const ua = new THREE.Vector3().subVectors(S, E).normalize(), fa = new THREE.Vector3().subVectors(W, E).normalize();
+      arms[side] = { S, E, W, hd, Wh, tE: best.tE, padY: at(clamp(best.tE, 0, 1), 0).y };
+      ua.subVectors(S, E).normalize(); fa.subVectors(W, E).normalize();
       elbowAngle += Math.acos(clamp(ua.dot(fa), -1, 1)) / DEG / 2;
     }
 
@@ -407,12 +424,15 @@ export class Mannequin {
       H, alpha: alpha / DEG, lean: lean / DEG, extra: extra / DEG,
       flat, toeOnly, dangling, kneesHigh,
       elbowAngle, onPads, stretch: stretchMax, headTouch,
-      kneeY: legs.L.knee.y, kneeTarget,
+      kneeY: legs.L.knee.y, kneeTarget, toePitch: Math.max(legs.L.pitch, legs.R.pitch) / DEG,
       hipY: hip.y, hipZ: hip.z,
       shoulderR: P([-R.shoulder[0], R.shoulder[1], R.shoulder[2]], lean, hip),
+      nape,
     };
+    result.warm = { H, lean: env.lean, hip: hip.clone(), alpha, extra };
     if (dry) { this.H = keepH; return result; }
-    this._warm = { H, lean: env.lean, hip: hip.clone(), alpha, extra };
+    this._warm = result.warm;
+    this._state = { env, s, hip: hip.clone(), lean, pTilt, wTilt, alpha, hp, legs, arms, head, nape, seatFit };
 
     // ---------------- place the meshes ----------------
     const basis = (a) => [X.clone(), rotX(a, Y.clone()), rotX(a, Z.clone())];
@@ -446,23 +466,83 @@ export class Mannequin {
     // (slightly larger than the visible body where it meets the upholstery)
     const sp = this.spheres; sp.length = 0;
     const add = (c, r) => sp.push({ c, r: r * s });
-    for (const dx of [-0.045, 0.045]) add(P([dx, -0.004, -0.016], pTilt, hip), 0.05);
-    add(P([0, 0.022, -0.036], pTilt, hip), 0.049);
+    for (const dx of [-0.045, 0.045]) add(P([dx, -0.002, -0.012], pTilt, hip), 0.05);
+    add(P([0, 0.022, -0.026], pTilt, hip), 0.047);
     add(P(R.lumbar, wTilt, hip), 0.052);
     add(P([0, 0.175, -0.03], lean, hip), 0.06);
-    for (const dx of [-0.05, 0.05]) add(P([dx, 0.25, -0.031], lean, hip), 0.058);
+    for (const dx of [-0.05, 0.05]) add(P([dx, 0.245, -0.031], lean, hip), 0.056);
     add(head.c.clone(), 0.058);
+    add(neckB.clone().lerp(head.neckTop, tn), profAt(PROF.neck, tn) + 0.002);
     for (const side of ['L', 'R']) {
       const g = legs[side];
-      for (const [t, r] of [[0.06, 0.048], [0.26, 0.0455], [0.47, 0.0425], [0.68, 0.037], [0.88, 0.033]]) add(g.hj.clone().lerp(g.knee, t), r);
+      for (const t of [0.08, 0.22, 0.36, 0.5, 0.64, 0.78, 0.92]) add(g.hj.clone().lerp(g.knee, t), profAt(PROF.thigh, t) + 0.002);
+      add(g.knee.clone().lerp(g.ankle, 0.12), profAt(PROF.shank, 0.12) + 0.002);
     }
 
     this.info = result;
     return result;
   }
-}
 
-// Shoulder and natural elbow height for a given stature, used to set the armrests.
-export function elbowRestY(H, shoulderY) {
-  return shoulderY - R.upperArm * H * Math.cos(10 * DEG) - R.elbowR * H;
+  /** Contacts of the last solved pose, in cm (positive = pressing into the padding, negative = gap). */
+  measure() {
+    const st = this._state; if (!st) return null;
+    const { env, s, hip, lean, pTilt, wTilt, alpha, hp, legs, arms, nape } = st;
+    const P = (rel, a, origin) => rotX(a, new THREE.Vector3(rel[0] * s, rel[1] * s, rel[2] * s)).add(origin);
+    const cloud = (name, center, a) => this.samples[name].map((p) => rotX(a, new THREE.Vector3(p.x * s, p.y * s, p.z * s)).add(center));
+    const cm = (v) => Math.round(v * 1000) / 10;
+    const depth = (pts, spine = true) => {
+      let m = -Infinity;
+      for (const p of pts) { if (spine && Math.abs(env.toBack(p).x) > 0.08) continue; m = Math.max(m, env.backDepth(p)); }
+      return cm(m);
+    };
+    const out = { H: s, lean: Math.round(lean / DEG * 10) / 10, extra: Math.round((lean - env.lean) / DEG * 10) / 10 };
+    // thighs: underside against the seat top along the length (to the front roll's crest)
+    for (const side of ['L', 'R']) {
+      const g = legs[side];
+      const d = new THREE.Vector3().subVectors(g.knee, g.hj).normalize();
+      const [, bz] = Mannequin.limbBasis(d, NY);
+      let gapMax = -Infinity, sinkMax = -Infinity; const prof = [];
+      for (const t of THIGH_T) {
+        const u = g.hj.clone().addScaledVector(d, t * R.thigh * s).addScaledVector(bz, profAt(PROF.thigh, t) * s);
+        const top = env.seatTop(u.x, u.z);
+        if (top < -1) { prof.push(null); continue; }
+        const gap = u.y - top; prof.push(cm(gap));
+        if (t >= 0.3 && u.z <= env.crestZ) gapMax = Math.max(gapMax, gap);
+        sinkMax = Math.max(sinkMax, -gap);
+      }
+      out['thigh' + side] = { gapMax: cm(gapMax), sinkMax: cm(sinkMax), along: prof };
+      // back of the knee against the seat's front edge (positive: in front of it)
+      const pop = g.hj.clone().addScaledVector(d, (R.thigh - 0.03) * s).addScaledVector(bz, R.kneeR * s);
+      out['knee' + side] = { popVsEdge: cm(pop.z - env.edgeZ), kneeOverHip: cm(g.knee.y - g.hj.y), shankFromVertical: Math.round(g.beta / DEG), toesDown: Math.round(g.pitch / DEG) };
+    }
+    let pc = -Infinity;
+    for (const p of cloud('pelvisSeat', P(R.pelvis, pTilt, hip), pTilt)) { const top = env.seatTop(p.x, p.z); if (top > -1) pc = Math.max(pc, top - p.y); }
+    out.buttockSink = cm(pc);
+    out.thighAngle = Math.round(alpha / DEG * 10) / 10;
+    // back: how far each zone presses into the backrest / lumbar cushion (negative = gap)
+    out.back = {
+      pelvis: depth(cloud('pelvis', P(R.pelvis, pTilt, hip), pTilt)),
+      waist: depth(cloud('waist', P(R.lumbar, wTilt, hip), wTilt)),
+      chest: depth(cloud('chest', P(R.chest, lean, hip), lean)),
+      shoulderBlades: depth(cloud('chest', P(R.chest, lean, hip), lean), false),   // incl. the side bolsters
+    };
+    // neck pillow at the nape
+    const nl = env.toBack(nape);
+    out.nape = { aboveSeat: cm(nape.y - (hip.y - R.hipAboveSeat * s)), vsPillowCentre: cm(nl.y - env.pillowY), pillowContact: cm(env.backDepth(nape)) };
+    out.head = { contact: depth(cloud('head', st.head.c, hp)), pitchVsTrunk: Math.round((hp - lean) / DEG) };
+    // arms
+    for (const side of ['L', 'R']) {
+      const a = arms[side];
+      const ua = new THREE.Vector3().subVectors(a.S, a.E), fa = new THREE.Vector3().subVectors(a.W, a.E);
+      const ang = ua.angleTo(fa) / DEG, upr = Math.acos(clamp(ua.clone().normalize().y, -1, 1)) / DEG;
+      const pa = env.pads[side].a, pb = env.pads[side].b, pd = new THREE.Vector3().subVectors(pb, pa), pl = pd.length(); pd.normalize();
+      const mid = a.E.clone().lerp(a.W, 0.6), tm = clamp(new THREE.Vector3().subVectors(mid, pa).dot(pd) / pl, 0, 1);
+      out['arm' + side] = {
+        elbowAngle: Math.round(ang), upperArmFromVertical: Math.round(upr),
+        elbowOnPad: a.tE >= 0, elbowBehindPad: cm(Math.max(0, -a.tE) * pl),
+        elbowGap: cm(a.E.y - R.elbowR * s - a.padY), forearmGap: cm(mid.y - profAt(PROF.fore, 0.6) * s - (pa.y + (pb.y - pa.y) * tm)),
+      };
+    }
+    return out;
+  }
 }

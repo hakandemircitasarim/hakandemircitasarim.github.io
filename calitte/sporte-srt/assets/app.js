@@ -6,7 +6,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { Mannequin, R as BODY } from './mannequin.js';
+import { Mannequin, R as BODY, SHOE } from './mannequin.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -33,15 +33,16 @@ const P = {
   armD: { min: -3, max: 3, def: 0 },      // armrest forward(+)/back(-), cm (illustrative)
   armW: { min: -2.5, max: 2.5, def: 0 },  // armrest outward(+)/inward(-) per side, cm (illustrative)
   armA: { min: -15, max: 15, def: 0 },    // armrest pad angle, inward(+)/outward(-), deg (illustrative)
+  neck: { min: -22, max: 12.5, def: 0 },  // neck pillow slid along the backrest on its strap, cm
 };
 const KEYS = Object.keys(P);
 const DEFAULTS = Object.fromEntries(KEYS.map((k) => [k, P[k].def]));
 
 // Suggested sitting styles (backrest angle, armrests). The armrest height itself follows the elbow.
 const PRESETS = {
-  calisma: { back: 100, armD: 1, armA: 0, armH: 0, rest: false, label: 'Çalışma' },
-  oyun: { back: 105, armD: 0, armA: 6, armH: 0, rest: false, label: 'Oyun' },
-  dinlenme: { back: 135, armD: -3, armA: 0, armH: -1.5, rest: true, label: 'Dinlenme' },
+  calisma: { back: 100, armA: 0, armH: 0, rest: false, label: 'Çalışma' },
+  oyun: { back: 105, armA: 6, armH: 0, rest: false, label: 'Oyun' },
+  dinlenme: { back: 135, armA: 0, armH: -1.5, rest: true, label: 'Dinlenme' },
 };
 
 /* ------------------------------------------------------------------ *
@@ -125,6 +126,8 @@ function bindRig(root) {
   N.tilt = get('Seat_Tilt_Pivot');
   N.seatBody = get('Seat');
   N.back = get('Backrest_Recline_Pivot');
+  N.pillow = get('Headrest_Pillow');
+  N.strap = get('Headrest_Pillow_Strap');
   for (const S of ['R', 'L']) {
     N.arm[S] = {
       h: get(`Armrest_${S}_Height_Slide`), w: get(`Armrest_${S}_Width_Slide`),
@@ -155,6 +158,29 @@ function applyRig(V) {
     a.sw.rotation.y = -out * V.armA * DEG;
     a.d.position.z = r(a.d).p.z + V.armD / 100;
   }
+  // neck pillow: slides along the backrest; its strap follows the backrest's cross-section there
+  const dy = (V.neck || 0) / 100, pz = pillowDZ(dy), k = strapK(dy), g = r(N.pillow), st = r(N.strap);
+  N.pillow.position.y = g.p.y + dy;
+  N.pillow.position.z = g.p.z + pz;
+  N.strap.scale.set(st.s.x * k.x, st.s.y, st.s.z * k.z);
+  N.strap.position.x = st.p.x * k.x;
+  N.strap.position.z = k.z * (g.p.z + st.p.z) - g.p.z - pz;
+}
+// (backrest frame) the pillow keeps to the backrest's front surface, the strap hugs its sides and back
+function pillowDZ(dy) {
+  if (!dy || !SURF.back0) return 0;
+  const f = (y) => { const z = SURF.back0.at(0, y); return z > -Infinity ? z : 0; };
+  return 0.5 * (f(SURF.pillowY0 + dy) - f(SURF.pillowY0));
+}
+function strapK(dy) {
+  if (!dy || !SURF.secW) return { x: 1, z: 1 };
+  const at = (arr, y) => { const f = clamp((y - 0.40) / 0.01, 0, arr.length - 1.001), i = Math.floor(f); return lerp(arr[i], arr[i + 1], f - i); };
+  const y0 = SURF.strapY0, y1 = y0 + dy, kx = at(SURF.secW, y1) / at(SURF.secW, y0);
+  // deep enough that the strap's back stays just outside the backrest's back everywhere across it
+  const row = SURF.secBack[Math.round(clamp((y1 - 0.40) / 0.01, 0, 50))];
+  let kz = 0.5;
+  SURF.strapBack.forEach((zs, i) => { if (zs < -0.03) kz = Math.max(kz, (row[Math.min(25, Math.round(i * kx))] - 0.002) / zs); });
+  return { x: kx, z: kz };
 }
 
 /* ------------------------------------------------------------------ *
@@ -220,21 +246,54 @@ function scanInto(names, frame, fn) {
     });
   }
 }
+function eachVertex(name, frame, fn) {
+  const inv = frame.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+  chairRoot.getObjectByName(name)?.traverse((o) => {
+    if (!o.isMesh) return;
+    m.multiplyMatrices(inv, o.matrixWorld);
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) fn(v.fromBufferAttribute(p, i).applyMatrix4(m));
+  });
+}
 function buildSurfaces() {
   applyRig(DEFAULTS); chairRoot.updateMatrixWorld(true);
   const seat = new Grid(-0.32, 0.32, -0.27, 0.40, 0.01);
   scanInto(['Seat_Cushion', 'Seat_Stitching'], N.seatBody, (v) => seat.put(v.x, v.z, v.y));
   seat.fill();
-  const back = new Grid(-0.30, 0.30, -0.10, 0.96, 0.01);
-  scanInto(['Backrest_Upholstery', 'Backrest_Stitching', 'Backrest_Top_Embroidery', 'Lumbar_Support_Cover', 'Lumbar_Support_Emblem',
-    'Headrest_Pillow_Cover', 'Headrest_Pillow_Emblem', 'Headrest_Pillow_Strap'], N.back, (v) => back.put(v.x, v.y, v.z));
-  back.fill();
+  // backrest front without the neck pillow, and the pillow on its own (it slides along the backrest)
+  const back0 = new Grid(-0.30, 0.30, -0.10, 0.96, 0.01);
+  scanInto(['Backrest_Upholstery', 'Backrest_Stitching', 'Backrest_Top_Embroidery', 'Lumbar_Support_Cover', 'Lumbar_Support_Emblem'],
+    N.back, (v) => back0.put(v.x, v.y, v.z));
+  back0.fill();
+  const pillow = new Grid(-0.30, 0.30, -0.10, 0.96, 0.01);
+  scanInto(['Headrest_Pillow_Cover', 'Headrest_Pillow_Emblem'], N.back, (v) => pillow.put(v.x, v.y, v.z));
+  pillow.fill();
+  let p0 = 9, p1 = -9, s0 = 9, s1 = -9;
+  eachVertex('Headrest_Pillow_Cover', N.back, (v) => { p0 = Math.min(p0, v.y); p1 = Math.max(p1, v.y); });
+  eachVertex('Headrest_Pillow_Strap', N.back, (v) => { s0 = Math.min(s0, v.y); s1 = Math.max(s1, v.y); });
+  SURF.pillowY0 = (p0 + p1) / 2; SURF.strapY0 = (s0 + s1) / 2;
+  // backrest cross-section every cm from 0.40 m up (half width; back surface per 1 cm of x), and the
+  // strap's own back profile at rest, so the strap can be fitted around the backrest where it slides
+  const secW = new Float32Array(51), back = Array.from({ length: 51 }, () => new Float32Array(26));
+  eachVertex('Backrest_Upholstery', N.back, (v) => {
+    const j = Math.round((v.y - 0.40) / 0.01); if (j < 0 || j > 50) return;
+    const i = Math.min(25, Math.round(Math.abs(v.x) / 0.01));
+    secW[j] = Math.max(secW[j], Math.abs(v.x)); back[j][i] = Math.min(back[j][i], v.z);
+  });
+  for (let j = 1; j <= 50; j++) if (!secW[j]) { secW[j] = secW[j - 1]; back[j] = back[j - 1]; }
+  const strapBack = new Float32Array(26);
+  eachVertex('Headrest_Pillow_Strap', N.back, (v) => { const i = Math.min(25, Math.round(Math.abs(v.x) / 0.01)); strapBack[i] = Math.min(strapBack[i], v.z); });
+  SURF.secW = secW; SURF.secBack = back; SURF.strapBack = strapBack;
   // lean of the backrest's front surface (upper part, above the lumbar support), at rest
   let sy = 0, sz = 0, syy = 0, syz = 0, n = 0;
-  for (let y = 0.22; y <= 0.54; y += 0.01) { const z = back.at(0, y); if (z > -Infinity) { sy += y; sz += z; syy += y * y; syz += y * z; n++; } }
+  for (let y = 0.22; y <= 0.54; y += 0.01) { const z = back0.at(0, y); if (z > -Infinity) { sy += y; sz += z; syy += y * y; syz += y * z; n++; } }
   const slope = (n * syz - sy * sz) / (n * syy - sy * sy);
   SURF.lean0 = Math.atan(-slope);
-  SURF.seat = seat; SURF.back = back;
+  SURF.seat = seat; SURF.back0 = back0; SURF.pillow = pillow;
+  // seat front along the thigh line: the front roll's crest and the edge
+  let cz = 0.2, ct = -Infinity, ez = 0.3;
+  for (let z = 0; z <= 0.40; z += 0.005) { const t = seat.at(0.09, z); if (t === -Infinity) continue; ez = z; if (t > ct) { ct = t; cz = z; } }
+  SURF.crestZ = cz; SURF.edgeZ = ez;
   for (const S of ['R', 'L']) {
     let x0 = 9, x1 = -9, z0 = 9, z1 = -9, top = -9;
     scanInto([`Armrest_${S}_Pad`], N.arm[S].d, (v) => { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); top = Math.max(top, v.y); });
@@ -242,13 +301,16 @@ function buildSurfaces() {
     SURF['pad' + S] = { a: new THREE.Vector3(cx, top, z0 + 0.03), b: new THREE.Vector3(cx, top, z1 - 0.03) };
   }
 }
-const _inv = new THREE.Matrix4(), _invB = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
+const _p = new THREE.Vector3(), _q = new THREE.Vector3();
 function makeEnv(V) {
   // world <-> local transforms for the current pose (call after applyRig + updateMatrixWorld)
-  _inv.copy(N.seatBody.matrixWorld).invert();
-  _invB.copy(N.back.matrixWorld).invert();
-  const seatM = N.seatBody.matrixWorld;
+  const _inv = N.seatBody.matrixWorld.clone().invert(), _invB = N.back.matrixWorld.clone().invert();
+  const seatM = N.seatBody.matrixWorld.clone();
   const backN = new THREE.Vector3(0, 0, 1).transformDirection(N.back.matrixWorld);
+  // backrest front: the backrest itself, or the neck pillow where it is now
+  const dy = (V.neck || 0) / 100, pz = pillowDZ(dy), pY = SURF.pillowY0 + dy;
+  const surfZ = (x, y) => { const z0 = SURF.back0.at(x, y), zp = SURF.pillow.at(x, y - dy); return zp > -Infinity ? Math.max(z0, zp + pz) : z0; };
+  const crest = new THREE.Vector3(0.09, 0.5, SURF.crestZ).applyMatrix4(seatM), edge = new THREE.Vector3(0.09, 0.5, SURF.edgeZ).applyMatrix4(seatM);
   const pads = {};
   for (const S of ['R', 'L']) {
     const m = N.arm[S].d.matrixWorld;
@@ -262,16 +324,21 @@ function makeEnv(V) {
       if (y === -Infinity) return -Infinity;
       return _q.set(_p.x, y, _p.z).applyMatrix4(seatM).y - 0.025 * clamp((Math.abs(_p.x) - 0.16) / 0.06, 0, 1);
     },
+    crestZ: crest.z, edgeZ: edge.z,
     // penetration beyond what the padding allows: the lumbar and neck cushions give more
     backPen(p) {
       _p.copy(p).applyMatrix4(_invB);
-      const z = SURF.back.at(_p.x, _p.y);
+      const z = surfZ(_p.x, _p.y);
       if (z === -Infinity) return -1;
       const y = _p.y, ax = Math.abs(_p.x);
-      let give = y < 0.2 ? 0.042 : y < 0.26 ? lerp(0.042, 0.008, (y - 0.2) / 0.06) : (y > 0.58 && y < 0.76 ? 0.016 : 0.008);
+      let give = y < 0.2 ? 0.055 : y < 0.26 ? lerp(0.055, 0.008, (y - 0.2) / 0.06) : (Math.abs(y - pY) < 0.09 ? 0.016 : 0.008);
       give += 0.03 * clamp((ax - 0.13) / 0.07, 0, 1);   // padded side wings
       return z - _p.z - give;
     },
+    // how far p is inside the (undeformed) backrest front; negative = in front of it
+    backDepth(p) { _p.copy(p).applyMatrix4(_invB); const z = surfZ(_p.x, _p.y); return z === -Infinity ? -1 : z - _p.z; },
+    toBack: (p) => p.clone().applyMatrix4(_invB),
+    pillowY: pY,
     backN,
     lean: SURF.lean0 + (V.back - M.backUpright + V.tilt) * DEG,
     pads: { L: pads.L, R: pads.R },
@@ -345,7 +412,7 @@ function solveFigure() {
 
 /* Soft upholstery: where the figure sits, the cushion surface gives way instead of cutting
    through the body (vertices inside the figure's sphere set move in along their normal). */
-const DENT_N = 22;
+const DENT_N = 26;
 const dentU = { uDent: { value: Array.from({ length: DENT_N }, () => new THREE.Vector4(0, -10, 0, 0)) }, uDentOn: { value: 0 } };
 const DENT_MESHES = ['Seat_Cushion', 'Seat_Stitching', 'Lumbar_Support_Cover', 'Lumbar_Support_Emblem', 'Backrest_Upholstery',
   'Backrest_Stitching', 'Headrest_Pillow_Cover', 'Headrest_Pillow_Emblem', 'Headrest_Pillow_Strap', 'Backrest_Top_Embroidery'];
@@ -394,25 +461,40 @@ function fitFor(Hm, presetKey) {
   const key = presetKey + ':' + Math.round(Hm * 1000);
   if (fitCache.has(key)) return fitCache.get(key);
   const pr = PRESETS[presetKey];
-  const base = { ...DEFAULTS, back: pr.back, armD: clamp(0.1 * (Hm * 100 - 175) + pr.armD, P.armD.min, P.armD.max), armA: pr.armA,
-    armW: clamp(0.13 * (Hm * 100 - 175), P.armW.min, P.armW.max) };
-  const solveAt = (V) => withPose(V, () => { const env = makeEnv(V); env.rest = pr.rest; return { r: man.solve(env, Hm, true), env }; });
-  // 1) seat: with the pelvis resting on the seat, raise the seat until the thighs are about level
-  //    with the feet flat (knee at its natural height). Below that the seat simply stays lowest.
-  const probe = solveAt(base).r;
-  const kneeLevel = probe.hipY - Math.sin(2 * DEG) * BODY.thigh * Hm;
-  const rawLift = (probe.kneeTarget - kneeLevel) * 100;
+  // (each solve starts from the previous one; arms only matter in the last)
+  let warm = null;
+  const solveAt = (V, arms = false) => withPose(V, () => {
+    const env = makeEnv(V); env.rest = pr.rest;
+    const r = man.solve(env, Hm, true, { warm, arms });
+    warm = r.warm;
+    return { r, env, nape: env.toBack(r.nape) };
+  });
+  // 1) seat height = popliteal height (0.25 H) + shoe, within the gas lift's travel: the seat
+  //    goes up until the back of the knee, resting on the cushion, is that high above the floor
+  const low = solveAt({ ...DEFAULTS, back: pr.back, armA: pr.armA }).r;
+  const rawLift = (0.25 * Hm + SHOE - (low.kneeY - BODY.kneeR * Hm)) * 100;
   const seat = clamp(rawLift, P.seat.min, P.seat.max);
-  // 2) armrests: pad top just under the elbow with the upper arm hanging naturally
-  const v2 = { ...base, seat };
-  const { r: r2, env: e2 } = solveAt(v2);
-  const S = r2.shoulderR, pad = e2.pads.R;
-  const dx = Math.abs(pad.a.x - S.x), L = BODY.upperArm * Hm, dz = L * Math.sin(10 * DEG);
-  const elbowY = S.y - Math.sqrt(Math.max(0.0001, L * L - dx * dx - dz * dz));
+  // 2) armrests (4D): pad centre line a little outside the shoulder, pad back under the elbow,
+  //    pad top at the elbow with the upper arm hanging straight down to it (elbow about 90°)
+  const base = { ...DEFAULTS, seat, back: pr.back, armA: pr.armA };
+  const { r: r0, env: e0 } = solveAt(base);
+  const S = r0.shoulderR, pad = e0.pads.R, L = BODY.upperArm * Hm;
+  const armW = clamp((Math.abs(S.x) + 0.13 - Math.abs(pad.a.x)) * 100, P.armW.min, P.armW.max);
+  const armD = clamp((S.z - 0.03 - pad.a.z) * 100, P.armD.min, 0);
+  const dx = Math.abs(pad.a.x) + armW / 100 - Math.abs(S.x);
+  const elbowY = S.y - Math.sqrt(Math.max(1e-4, L * L - dx * dx));
   const armH = clamp((elbowY - BODY.elbowR * Hm - pad.a.y) * 100 + pr.armH, P.armH.min, P.armH.max);
-  const values = { ...v2, armH };
-  const info = solveAt(values).r;
-  const fit = { values, rawLift, info };
+  // 3) neck pillow: slid along the backrest until its centre sits at the nape
+  const v = { ...base, armW, armD, armH };
+  let neck = 0, neckRaw = 0;
+  for (let i = 0; i < 2; i++) {
+    const { nape } = solveAt({ ...v, neck });
+    neckRaw = (nape.y - SURF.pillowY0) * 100;
+    neck = clamp(neckRaw, P.neck.min, P.neck.max);
+  }
+  const values = { ...v, neck };
+  const info = solveAt(values, true).r;
+  const fit = { values, rawLift, neckRaw, info };
   fitCache.set(key, fit);
   return fit;
 }
@@ -452,12 +534,15 @@ function updateFit(opts = {}) {
 }
 function renderTips(fit) {
   const i = fit.info, pr = PRESETS[preset], tips = [];
-  if (fit.rawLift < -0.6 && !i.flat) tips.push(['soft', 'Koltuk en alçakta bile size biraz yüksek. Ayaklarınız tam basmazsa küçük bir ayak desteği rahatlatır.']);
+  if (fit.rawLift < -1.5 && !i.flat) tips.push(['soft', 'Koltuk en alçakta bile size biraz yüksek. Ayaklarınız tam basmazsa küçük bir ayak desteği rahatlatır.']);
   else if (fit.rawLift > P.seat.max + 0.6) tips.push(['soft', 'Koltuk en yüksekte. Dizleriniz kalçanızdan biraz yukarıda kalabilir.']);
   else if (i.flat) tips.push(['ok', 'Ayaklarınız yere tam basıyor.']);
-  if (pr.rest) tips.push(['ok', i.headTouch ? 'Başınız boyun desteğinde, sırtınız yatık.' : 'Sırtınız yatık, boynunuz serbest.']);
-  else if (i.onPads) tips.push(['ok', i.elbowAngle <= 102 ? 'Dirsekleriniz kolçakta, yaklaşık 90°.' : 'Dirsekleriniz kolçakta, rahat bir açıyla.']);
-  if (!pr.rest && tips.length < 3) tips.push(['ok', 'Beliniz, iskelete entegre bel desteğine yaslanıyor.']);
+  else if (i.toePitch <= 9) tips.push(['ok', 'Ayaklarınız yere basıyor, koltuk en alçakta.']);
+  if (fit.neckRaw > P.neck.max + 1) tips.push(['soft', 'Boyun yastığı en üstte; enseniz yastığın biraz üstünde kalıyor.']);
+  else if (fit.neckRaw < P.neck.min - 1) tips.push(['soft', 'Boyun yastığı en altta; ensenize biraz yüksek gelebilir.']);
+  else tips.push(['ok', 'Boyun yastığı kayışıyla ensenize getirildi.']);
+  if (pr.rest) tips.push(['ok', 'Sırtınız yatık, kollarınız kolçaklarda.']);
+  else tips.push(['ok', i.elbowAngle <= 100 ? 'Önkollarınız kolçakta, dirsekler yaklaşık 90°.' : 'Önkollarınız kolçakta, rahat bir açıyla.']);
   tipsEl.replaceChildren(...tips.slice(0, 3).map(([k, t]) => { const li = document.createElement('li'); if (k === 'soft') li.className = 'soft'; li.textContent = t; return li; }));
 }
 function paintSlider() {
@@ -1183,6 +1268,8 @@ window.sporte = {
   view(name, az, el, box) { if (az !== undefined) VIEWS[name] = { az, el, box }; goView(name, { instant: true }); },
   pauseDemo(t) { if (demo) { demo._paused = t; wake(); } },
   frame() { applyRig(cur); chairRoot.updateMatrixWorld(true); solveFigure(); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); updateOverlay(performance.now()); },
+  // contacts of the current figure in cm (positive = pressing into the padding, negative = gap)
+  measure() { const m = man.measure(); return m && { ...m, fit: lastFit && { values: lastFit.values, rawLift: lastFit.rawLift, neckRaw: lastFit.neckRaw } }; },
 };
 
 paintSlider();
