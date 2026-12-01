@@ -647,10 +647,7 @@ function computeBoxes() {
   arm.union(chairBox({ ...DEFAULTS, armA: -15 }, arms, 1));
   arm.union(chairBox(DEFAULTS, (m) => /^Seat_Cushion/.test(m.name) || /^Seat_Cushion/.test(m.parent?.name || '')));
   boxes.arm = arm.union(all);   // whole chair in view, armrests at their extremes
-  const dimsF = chairBox({ ...DEFAULTS, armW: 2.5 });
-  // dimension lines and the room their labels need
-  for (const [x, y, z] of [[0.40, 0, -0.32], [0.40, 1.36, -0.32], [-0.36, 0, 0.36], [0.36, 0, 0.36], [0, 0, 0.42], [0, -0.06, 0.40], [0.62, 1.1, -0.3], [0, 0.82, 0.15]]) dimsF.add(x, y, z);
-  boxes.dims = dimsF;
+  boxes.dims = chairBox({ ...DEFAULTS, armW: 2.5 });   // + the dimension lines and labels (buildDims)
 }
 function figureFrame(H) {
   const pr = PRESETS[preset];
@@ -680,41 +677,72 @@ function viewForMode(m) {
   if (m === 'hareketler') return demo ? (demo.view === 'lever' ? 'lever' : demo.view) : 'front34';
   return 'front34';
 }
-function viewPose(name) {
-  const v = VIEWS[name];
+function camBasis(v) {
   const az = v.az * DEG, el = v.el * DEG;
   const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-  const F = boxes[v.box || name] || boxes.front34;
   const fwd = dir.clone().negate();
   const right = new THREE.Vector3().crossVectors(fwd, UP).normalize();
   const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+  return { dir, right, up, el };
+}
+function viewPose(name) {
+  const v = VIEWS[name];
+  const { dir, right, up, el } = camBasis(v);
+  const F = boxes[v.box || name] || boxes.front34;
   const H = stage.clientHeight || 1;
   const tV = Math.tan(camera.fov * DEG / 2);
   const tVf = tV * (freeT.h / H), tHf = tV * (freeT.w / H);
   const pad = v.pad || 0.9;
-  // centre on the model's projected extents (the turntable view keeps its axis upright)
-  const c = F.box.getCenter(new THREE.Vector3()), P = F.pts, o = new THREE.Vector3();
-  let u0 = Infinity, u1 = -Infinity, h0 = Infinity, h1 = -Infinity;
-  const Pc = F.centre ? F.centre.pts : P;
-  for (let i = 0; i < Pc.length; i += 3) {
-    o.set(Pc[i] - c.x, Pc[i + 1] - c.y, Pc[i + 2] - c.z);
-    const u = o.dot(right), h = o.dot(up);
-    if (u < u0) u0 = u; if (u > u1) u1 = u; if (h < h0) h0 = h; if (h > h1) h1 = h;
+  const o = new THREE.Vector3();
+  const fit = (P, Pc) => {
+    // centre on the model's projected extents (the turntable view keeps its axis upright)
+    const c = F.box.getCenter(new THREE.Vector3());
+    let u0 = Infinity, u1 = -Infinity, h0 = Infinity, h1 = -Infinity;
+    for (let i = 0; i < Pc.length; i += 3) {
+      o.set(Pc[i] - c.x, Pc[i + 1] - c.y, Pc[i + 2] - c.z);
+      const u = o.dot(right), h = o.dot(up);
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (h < h0) h0 = h; if (h > h1) h1 = h;
+    }
+    if (v.turntable) c.y += (h0 + h1) / 2 / Math.cos(el);
+    else c.addScaledVector(right, (u0 + u1) / 2).addScaledVector(up, (h0 + h1) / 2);
+    let d = 0;
+    for (let i = 0; i < P.length; i += 3) {
+      o.set(P[i] - c.x, P[i + 1] - c.y, P[i + 2] - c.z);
+      const u = o.dot(right), w = o.dot(dir), h = o.dot(up);
+      d = Math.max(d, w + Math.abs(u) / (tHf * pad), w + Math.abs(h) / (tVf * pad));
+    }
+    return { p: c.clone().addScaledVector(dir, d), t: c, d };
+  };
+  if (!F.labels) return fit(F.pts, F.centre ? F.centre.pts : F.pts);
+  // labels have a fixed size in pixels and must fit too: their corners become points at the
+  // label's depth (a few passes, as the scale settles). Each label layout is tried; the first one
+  // wins unless another frames the model clearly larger.
+  const mpp = tV / (H / 2);   // metres per pixel at distance 1
+  let best = null;
+  for (const layout of F.layouts) {
+    const L = F.labels(layout);
+    let r = fit(F.pts, F.pts);
+    for (let pass = 0; pass < 4; pass++) {
+      const P = F.pts.slice();
+      for (const l of L) {
+        const k = (r.d - o.copy(l.p).sub(r.t).dot(dir)) * mpp;
+        for (const x of [l.box[0], l.box[1]]) for (const y of [l.box[2], l.box[3]]) {
+          o.copy(l.p).addScaledVector(right, x * k).addScaledVector(up, -y * k);
+          P.push(o.x, o.y, o.z);
+        }
+      }
+      r = fit(P, P);
+    }
+    r.layout = layout;
+    if (!best || r.d < best.d * 0.97) best = r;
   }
-  if (v.turntable) c.y += (h0 + h1) / 2 / Math.cos(el);
-  else c.addScaledVector(right, (u0 + u1) / 2).addScaledVector(up, (h0 + h1) / 2);
-  let d = 0;
-  for (let i = 0; i < P.length; i += 3) {
-    o.set(P[i] - c.x, P[i + 1] - c.y, P[i + 2] - c.z);
-    const u = o.dot(right), w = o.dot(dir), h = o.dot(up);
-    d = Math.max(d, w + Math.abs(u) / (tHf * pad), w + Math.abs(h) / (tVf * pad));
-  }
-  return { p: c.clone().addScaledVector(dir, d), t: c, d };
+  return best;
 }
 function goView(name, opts = {}) {
   if (!ready) return;
   curView = name;
-  const { p, t, d } = viewPose(name);
+  const { p, t, d, layout } = viewPose(name);
+  if (layout) dimLayout = layout;
   controls.minDistance = d * 0.45; controls.maxDistance = d * 2.2;
   controls.enableDamping = false; controls.update(); controls.enableDamping = true;
   if (opts.instant || reduceMotion) { camera.position.copy(p); controls.target.copy(t); camTween = null; camera.lookAt(t); wake(); return; }
@@ -786,41 +814,100 @@ const dims = new THREE.Group(); dims.name = 'Dimensions'; dims.visible = false; 
 const lineMats = [];
 function dimLine(points, dashed = false, width = 1.6) {
   const g = new LineGeometry(); g.setPositions(points.flatMap((p) => [p.x, p.y, p.z]));
-  const m = new LineMaterial({ color: 0x17191c, linewidth: width, transparent: true, opacity: dashed ? 0.5 : 0.9, dashed, dashSize: 0.012, gapSize: 0.012, depthTest: true, worldUnits: false });
-  lineMats.push(m);
-  const l = new Line2(g, m); l.computeLineDistances(); l.renderOrder = 3;
-  dims.add(l);
-  return l;
+  // a soft white halo underneath keeps the line readable where it crosses the black parts
+  for (const [color, lw, op, order] of [[0xffffff, width + 3, dashed ? 0.45 : 0.7, 3], [0x17191c, width, dashed ? 0.5 : 0.9, 4]]) {
+    const m = new LineMaterial({ color, linewidth: lw, transparent: true, opacity: op, dashed, dashSize: 0.012, gapSize: 0.012, depthTest: true, depthWrite: false, worldUnits: false });
+    lineMats.push(m);
+    const l = new Line2(g, m); l.computeLineDistances(); l.renderOrder = order;
+    dims.add(l);
+  }
 }
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const DIM_TAGS = [];
+let dimLayout = 'side';
+// label placement relative to its anchor point (CSS transform, and the box it covers in px)
+const ANCHORS = {
+  left: { css: 'translate(calc(-100% - 12px), -50%)', box: (w, h) => [-12 - w, -12, -h / 2, h / 2] },
+  right: { css: 'translate(12px, -50%)', box: (w, h) => [12, 12 + w, -h / 2, h / 2] },
+  above: { css: 'translate(-50%, calc(-100% - 8px))', box: (w, h) => [-w / 2, w / 2, -8 - h, -8] },
+  below: { css: 'translate(-50%, 8px)', box: (w, h) => [-w / 2, w / 2, 8, 8 + h] },
+  aboveStart: { css: 'translate(-14px, calc(-100% - 8px))', box: (w, h) => [-14, w - 14, -8 - h, -8] },
+  centre: { css: 'translate(-50%, -50%)', box: (w, h) => [-w / 2, w / 2, -h / 2, h / 2] },
+};
 function buildDims() {
-  const top = chairBox({ ...DEFAULTS, armW: 2.5 }).box.max.y;                       // ~1.353 m at the lowest seat
-  // overall height: a line behind the chair's left side
-  const hx = 0.36, hz = -0.30;
+  // measured on the model in the pose "Ölçüler" shows (lowest seat, armrests out)
+  const V = { ...DEFAULTS, armW: 2.5 };
+  const partBox = (name) => withPose(V, () => new THREE.Box3().setFromObject(chairRoot.getObjectByName(name), true));
+  const all = chairBox(V, null, 1), F = boxes.dims;
+  const top = all.box.max.y;                                       // ~1.353 m at the lowest seat
+  let tx = 0, tz = -0.19;                                          // where the backrest top is
+  for (let i = 0, b = -Infinity; i < all.pts.length; i += 3) if (all.pts[i + 1] > b) { b = all.pts[i + 1]; tx = all.pts[i]; tz = all.pts[i + 2]; }
+  const padR = partBox('Armrest_R_Pad'), padL = partBox('Armrest_L_Pad'), pillow = partBox('Lumbar_Support_Cover');
+  const { up, right } = camBasis(VIEWS.dims);
+  const hOf = (x, y, z) => up.x * x + up.y * y + up.z * z;           // height on screen in the dims view
+  const yFor = (h, x, z) => (h - up.x * x - up.z * z) / up.y;
+  const add = (...pts) => { for (const p of pts) F.add(p.x, p.y, p.z); };
+
+  // overall height: beside the chair on the side the camera looks from, floor to the top of the backrest
+  const hx = all.box.min.x - 0.07, hz = tz;
   dimLine([V3(hx, 0, hz), V3(hx, top, hz)]);
-  dimLine([V3(hx - 0.03, 0, hz), V3(hx + 0.03, 0, hz)]);
-  dimLine([V3(hx - 0.03, top, hz), V3(hx + 0.03, top, hz)]);
-  dimLine([V3(0.06, top, -0.24), V3(hx, top, hz)], true, 1.2);
-  DIM_TAGS.push({ p: V3(hx, top * 0.8, hz), v: '135–145 cm', k: 'yükseklik · katalog', anchor: 'right' });
-  // width armrest to armrest: a line just above the pads
-  const wy = 0.735, wz = 0.15, wx = 0.40;
-  dimLine([V3(-wx, wy, wz), V3(wx, wy, wz)]);
-  for (const s of [-1, 1]) dimLine([V3(s * wx, wy - 0.07, wz), V3(s * wx, wy + 0.02, wz)], false, 1.2);
-  DIM_TAGS.push({ p: V3(0, wy, wz), v: '80 cm', k: 'kolçaktan kolçağa · katalog', anchor: 'above' });
-  // seat 55 x 55: outline on the seat top
+  dimLine([V3(hx - 0.025, 0, hz), V3(hx + 0.025, 0, hz)]);
+  dimLine([V3(hx - 0.025, top, hz), V3(hx + 0.025, top, hz)]);
+  dimLine([V3(tx, top, tz), V3(hx - 0.015, top, hz)], true, 1.2);
+  add(V3(hx - 0.025, 0, hz), V3(hx - 0.025, top, hz), V3(hx + 0.025, top, hz));
+  // (on narrow screens the label sits above the line, clear of the backrest top below it;
+  //  on small ones it sits on the line, near its top)
+  const uLine = right.x * hx + right.z * hz, uSpan = 0.3, uTop = right.x * tx + right.z * tz;
+  let hTop = hOf(hx, top, hz);
+  hTop += (hOf(tx, top, tz) - hTop) * clamp(uSpan / (uTop - uLine), 0, 1);   // the dashed top line under it
+  for (let i = 0; i < all.pts.length; i += 3) {
+    const x = all.pts[i], y = all.pts[i + 1], z = all.pts[i + 2];
+    if (right.x * x + right.z * z < uLine + uSpan) hTop = Math.max(hTop, hOf(x, y, z));
+  }
+  DIM_TAGS.push({ v: '135–145 cm', k: 'yükseklik · katalog', at: {
+    side: { p: V3(hx, top * 0.52, hz), anchor: 'left' },
+    over: { p: V3(hx, yFor(hTop + 0.006, hx, hz), hz), anchor: 'aboveStart' },
+    compact: { p: V3(hx, top * 0.84, hz), anchor: 'centre' } } });
+
+  // armrest to armrest: at pad height, between the outer edges of the pads
+  const wy = Math.max(padR.max.y, padL.max.y) + 0.004;
+  const wz = (Math.max(padR.min.z, padL.min.z) + Math.min(padR.max.z, padL.max.z)) / 2;
+  const x0 = padR.min.x - 0.003, x1 = padL.max.x + 0.003;
+  dimLine([V3(x0, wy, wz), V3(x1, wy, wz)]);
+  for (const x of [x0, x1]) dimLine([V3(x, wy - 0.04, wz), V3(x, wy + 0.035, wz)], false, 1.2);
+  add(V3(x0, wy + 0.035, wz), V3(x1, wy + 0.035, wz));
+  // (on narrow screens the label goes above the middle, clear of the lumbar pillow behind the line)
+  const xc = (x0 + x1) / 2;
+  let hPil = -Infinity;
+  for (const x of [pillow.min.x, pillow.max.x]) for (const z of [pillow.min.z, pillow.max.z]) hPil = Math.max(hPil, hOf(x, pillow.max.y, z));
+  const w80 = { p: V3(xc, Math.max(wy + 0.03, yFor(hPil + 0.012, xc, wz)), wz), anchor: 'above' };
+  DIM_TAGS.push({ v: '80 cm', k: 'kolçaktan kolçağa · katalog', at: {
+    side: { p: V3(x1 + 0.01, wy, wz), anchor: 'right' }, over: w80, compact: w80 } });
+
+  // seat 55 x 55: outline on the seat top, the width along its front edge
   const sy = 0.492, sx = 0.275, z0 = -0.2, z1 = 0.35;
   dimLine([V3(-sx, sy - 0.02, z1), V3(sx, sy - 0.02, z1)]);
   for (const s of [-1, 1]) dimLine([V3(s * sx, sy - 0.045, z1), V3(s * sx, sy + 0.005, z1)], false, 1.2);
   dimLine([V3(-sx, sy, z0), V3(-sx, sy, z1), V3(sx, sy, z1), V3(sx, sy, z0)], true, 1.2);
-  DIM_TAGS.push({ p: V3(0, sy - 0.045, z1), v: '55 × 55 cm', k: 'oturak · katalog', anchor: 'below' });
+  const s55 = { p: V3(0, sy - 0.045, z1), anchor: 'below' };
+  DIM_TAGS.push({ v: '55 × 55 cm', k: 'oturak · katalog', at: {
+    side: { p: V3(sx + 0.01, sy - 0.02, z1), anchor: 'right' }, over: s55, compact: s55 } });
+
   // base: circle on the floor and its diameter
   const r = 0.685 / 2, circle = [];
   for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; circle.push(V3(Math.cos(a) * r, 0.004, Math.sin(a) * r + 0.015)); }
   dimLine(circle, true, 1.2);
   dimLine([V3(-r, 0.004, 0.015), V3(r, 0.004, 0.015)]);
   for (const s of [-1, 1]) dimLine([V3(s * r, 0.004, -0.015), V3(s * r, 0.004, 0.045)], false, 1.2);
-  DIM_TAGS.push({ p: V3(0, 0.004, 0.015 + r), v: 'Ø 68,5 cm', k: 'yıldız ayak · katalog', anchor: 'below' });
+  for (let i = 0; i < 96; i += 8) add(circle[i]);
+  const foot = { p: V3(0, 0.004, 0.015 + r), anchor: 'below' };
+  DIM_TAGS.push({ v: 'Ø 68,5 cm', k: 'yıldız ayak · katalog', at: { side: foot, over: foot, compact: foot } });
+
+  F.layouts = ['side', 'over', 'compact'];
+  F.labels = (layout) => DIM_TAGS.map((t) => {
+    const a = t.at[layout], w = t.el.offsetWidth || 130, h = t.el.offsetHeight || 40;
+    return { p: a.p, box: ANCHORS[a.anchor].box(w + 8, h + 8) };
+  });
   for (const t of DIM_TAGS) {
     const el = document.createElement('div'); el.className = 'tag off';
     const b = document.createElement('b'); b.textContent = t.v;
@@ -849,9 +936,8 @@ function updateOverlay(now) {
     if (!t.el) continue;
     t.el.classList.toggle('off', !showDims);
     if (!showDims) continue;
-    const s = toScreen(t.p);
-    const off = { right: 'translate(10px, -50%)', above: 'translate(-50%, calc(-100% - 7px))', below: 'translate(-50%, 7px)' }[t.anchor] || 'translate(-50%, -50%)';
-    t.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) ${off}`;
+    const a = t.at[dimLayout] || t.at.side, s = toScreen(a.p);
+    t.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) ${ANCHORS[a.anchor].css}`;
   }
   // lever highlight
   let lever = null, label = null;
@@ -1094,7 +1180,7 @@ window.sporte = {
     resize(); applyRig(cur); chairRoot.updateMatrixWorld(true); poseDirty = true; wake();
     return url;
   },
-  view(name, az, el) { if (az !== undefined) VIEWS[name] = { az, el }; goView(name, { instant: true }); },
+  view(name, az, el, box) { if (az !== undefined) VIEWS[name] = { az, el, box }; goView(name, { instant: true }); },
   pauseDemo(t) { if (demo) { demo._paused = t; wake(); } },
   frame() { applyRig(cur); chairRoot.updateMatrixWorld(true); solveFigure(); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); updateOverlay(performance.now()); },
 };

@@ -297,23 +297,32 @@ export class Mannequin {
     }
 
     // ---------------- head ----------------
-    const neckB = P(R.neckBase, lean, hip);
-    const headAt = (a) => {
-      const neckTop = neckB.clone().add(rotX(a, new THREE.Vector3(0, R.neck * s, 0.004 * s)));
+    const neckB = P(R.neckBase, lean, hip), fwdT = rotX(lean, Z.clone());
+    const headAt = (a, off = 0) => {
+      const neckTop = neckB.clone().add(rotX(a, new THREE.Vector3(0, R.neck * s, 0.004 * s))).addScaledVector(fwdT, off);
       const c = neckTop.clone().add(rotX(a, new THREE.Vector3(0, R.headUp * s, 0.012 * s)));
       return { neckTop, c };
     };
-    const headPen = (a) => {
-      const { c } = headAt(a); let pen = -1;
+    const headPen = (a, off = 0) => {
+      const { c } = headAt(a, off); let pen = -1;
       for (const p of this.samples.head) pen = Math.max(pen, env.backPen(rotX(a, new THREE.Vector3(p.x * s, p.y * s, p.z * s)).add(c)));
       return pen;
     };
-    let hp = env.rest ? lean * 0.9 : lean * 0.3;
-    if (env.rest) { for (let i = 0; i < 20 && headPen(hp) < -0.003; i++) hp += 2 * DEG; }
-    for (let i = 0; i < 30 && headPen(hp) > 0.002; i++) hp -= 2 * DEG;
-    for (let i = 0; i < 4 && headPen(hp) < -0.003 && env.rest; i++) hp += 0.5 * DEG;
-    const head = headAt(hp);
-    const headTouch = headPen(hp) > -0.02;
+    let hp, hoff = 0;
+    if (env.rest) {
+      // the head stays about in line with the reclined torso and sinks a little into the soft neck
+      // pillow; it tips forward only a few degrees, after that the neck eases forward instead
+      const thr = 0.01;
+      hp = lean - 2 * DEG;
+      for (let i = 0; i < 7 && headPen(hp) > thr; i++) hp -= 1.5 * DEG;
+      for (let i = 0; i < 8 && headPen(hp, hoff) > thr; i++) hoff += 0.004 * s;
+      for (let i = 0; i < 5 && headPen(hp, hoff) < -0.006; i++) hp += 1.5 * DEG;
+    } else {
+      hp = lean * 0.3;
+      for (let i = 0; i < 30 && headPen(hp) > 0.002; i++) hp -= 2 * DEG;
+    }
+    const head = headAt(hp, hoff);
+    const headTouch = headPen(hp, hoff) > -0.02;
 
     // ---------------- arms ----------------
     const arms = {};
@@ -326,18 +335,28 @@ export class Mannequin {
       const dir = new THREE.Vector3().subVectors(pad.b, pad.a); const padLen = dir.length(); dir.normalize();
       const at = (t, r = R.elbowR) => { const e = pad.a.clone().addScaledVector(dir, t * padLen); e.y += r * s; return e; };
       const inward = new THREE.Vector3(-sx, 0, 0);
+      // reclined: the pads stay with the seat, so the elbows cannot reach them. The forearm lies
+      // along the pad, the elbow just behind or over its rear end, the upper arm runs back up to the
+      // shoulder (wrist on the pad centre line; the elbow never sinks into the pad)
+      let rest = null;
       if (env.rest) {
-        // reclined: the pads are out of the elbows' reach, so the hands rest on the belly
-        const E = P([sx * 0.146, 0.106, 0.046], lean, hip);
-        const W = P([sx * 0.036, 0.07, 0.104], lean * 0.8, hip);
-        const fd = new THREE.Vector3().subVectors(W, E).normalize();
-        const hd = inward.clone().multiplyScalar(0.85).addScaledVector(rotX(lean, Y.clone()), -0.45).addScaledVector(rotX(lean, Z.clone()), -0.25).normalize();
-        arms[side] = { S, E, W, hd };
-        const ua = new THREE.Vector3().subVectors(S, E).normalize();
-        elbowAngle += Math.acos(clamp(ua.dot(fd), -1, 1)) / DEG / 2;
-        onPads = false;
-        stretchMax = Math.max(stretchMax, Math.abs(E.distanceTo(S) / L - 1));
-        continue;
+        // (the wrist may reach a little past the front edge; the elbow may sit a little outward)
+        const fwd = dir.clone().setY(0).normalize(), out = inward.clone().negate(), rW = 0.0175, rE = 0.0245;
+        const d = new THREE.Vector3();
+        let be2 = Infinity;
+        for (let t = 0.3; t <= 1.2001; t += 0.02) {
+          const Wt = at(t, rW);
+          for (let th = 0; th <= 30; th += 2) {
+            for (let k = 0; k < 4; k++) {
+              d.copy(fwd).multiplyScalar(-Math.cos(th * DEG)).addScaledVector(Y, Math.sin(th * DEG)).addScaledVector(out, k * 0.09).normalize();
+              const Et = Wt.clone().addScaledVector(d, Lf);
+              const tE = t + (Lf * d.dot(dir)) / padLen;
+              if (tE > -0.02 * s / padLen && Et.y < at(clamp(tE, 0, 1), rE).y - 1e-4) continue;
+              const err = Math.abs(Et.distanceTo(S) - L) + 0.0004 * th * s + 0.02 * s * Math.max(0, t - 1) + 0.004 * s * k;
+              if (err < be2) { be2 = err; rest = { W: Wt, E: Et }; }
+            }
+          }
+        }
       }
       // a) elbow on the pad, where the upper arm keeps its length (not further forward than needed)
       let bt = 0.06, be = Infinity;
@@ -346,7 +365,11 @@ export class Mannequin {
         if (err < be - 1e-4) { be = err; bt = t; }
       }
       let E = at(bt), W, fd;
-      if (be < 0.035 * s) {
+      if (rest) {
+        onPads = false;
+        E = rest.E; W = rest.W;
+        fd = new THREE.Vector3().subVectors(W, E).setY(0).normalize();
+      } else if (be < 0.035 * s) {
         fd = dir.clone().setY(0).normalize().addScaledVector(inward, 0.1).normalize();
         W = E.clone().addScaledVector(fd, Lf);
       } else {
@@ -364,10 +387,18 @@ export class Mannequin {
       const stretch = E.distanceTo(S) / L;
       stretchMax = Math.max(stretchMax, Math.abs(stretch - 1));
       // the hand lies on the pad while the wrist is above it, and droops once past the front edge
-      const past = new THREE.Vector3().subVectors(W, pad.b).dot(dir) + 0.03 * s;
-      const droop = 0.36 * clamp(past / (0.05 * s), 0, 1);
+      let Wh = W, droop;
+      if (rest) {
+        // flat on the pad, fingers easing down where they reach past its front edge
+        const handLen = 0.092 * s, over = new THREE.Vector3().subVectors(W, pad.b).dot(dir) + handLen;
+        droop = 0.08 + 0.3 * clamp((over - 0.4 * handLen) / (0.4 * handLen), 0, 1);
+        Wh = W.clone(); Wh.y -= 0.005 * s;
+      } else {
+        const past = new THREE.Vector3().subVectors(W, pad.b).dot(dir) + 0.03 * s;
+        droop = 0.36 * clamp(past / (0.05 * s), 0, 1);
+      }
       const hd = fd.clone().addScaledVector(inward, 0.16).add(new THREE.Vector3(0, -droop, 0)).normalize();
-      arms[side] = { S, E, W, hd };
+      arms[side] = { S, E, W, hd, Wh };
       const ua = new THREE.Vector3().subVectors(S, E).normalize(), fa = new THREE.Vector3().subVectors(W, E).normalize();
       elbowAngle += Math.acos(clamp(ua.dot(fa), -1, 1)) / DEG / 2;
     }
@@ -408,7 +439,7 @@ export class Mannequin {
       this._ball('elbow' + side, a.E);
       this._limb('fore' + side, a.E, a.W, Y);
       const [hx, hz] = Mannequin.limbBasis(a.hd, Y);
-      this._place('hand' + side, a.W, hx, a.hd, hz);
+      this._place('hand' + side, a.Wh, hx, a.hd, hz);
     }
 
     // sphere set used by the upholstery to make room for the body (soft cushion)
