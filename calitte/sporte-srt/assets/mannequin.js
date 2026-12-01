@@ -71,6 +71,20 @@ function egg(ax, ay, az, k = 0, seg = 40, rings = 30) {
   return g;
 }
 const ball = (r) => new THREE.SphereGeometry(r, 28, 18);
+// footrest: a low block with softly rounded edges (metres; bottom on the floor, centred in x and z)
+const FOOTREST = { w: 0.44, d: 0.33, r: 0.035 };
+function footrestGeometry(h) {
+  const { w, d, r } = FOOTREST, sh = new THREE.Shape();
+  sh.moveTo(-w / 2 + r, -d / 2); sh.lineTo(w / 2 - r, -d / 2); sh.quadraticCurveTo(w / 2, -d / 2, w / 2, -d / 2 + r);
+  sh.lineTo(w / 2, d / 2 - r); sh.quadraticCurveTo(w / 2, d / 2, w / 2 - r, d / 2);
+  sh.lineTo(-w / 2 + r, d / 2); sh.quadraticCurveTo(-w / 2, d / 2, -w / 2, d / 2 - r);
+  sh.lineTo(-w / 2, -d / 2 + r); sh.quadraticCurveTo(-w / 2, -d / 2, -w / 2 + r, -d / 2);
+  const b = Math.min(0.006, h / 3);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: Math.max(h - 2 * b, 0.0005), bevelEnabled: true, bevelThickness: b, bevelSize: Math.min(0.006, b * 1.5), bevelSegments: 3, curveSegments: 6 });
+  g.rotateX(-Math.PI / 2); g.translate(0, b, 0);
+  g.computeVertexNormals();
+  return g;
+}
 
 /* ---------------- frosted material ----------------
  * A depth-only pass first, then a soft translucent colour pass with depthFunc <=, so overlapping
@@ -120,6 +134,12 @@ export class Mannequin {
     this.info = {};
     this.spheres = [];
     this._build();
+    // footrest for short users (a plain accessory, not part of the chair)
+    this.footMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.92, metalness: 0, transparent: true, opacity: 0 });
+    this.footrest = new THREE.Mesh(new THREE.BufferGeometry(), this.footMat);
+    this.footrest.name = 'Footrest'; this.footrest.castShadow = true; this.footrest.receiveShadow = true; this.footrest.visible = false;
+    this.group.add(this.footrest);
+    this._footH = -1; this._footV = 0; this._fade = 1;
   }
 
   _part(name, geo, filter, n = 140) {
@@ -180,7 +200,11 @@ export class Mannequin {
   }
 
   setVisible(v) { this.group.visible = v; }
-  setFade(f) { this.mats.u.uFade.value = f; this.group.visible = f > 0.01; }
+  setFade(f) { this.mats.u.uFade.value = f; this.group.visible = f > 0.01; this._fade = f; this._footOpacity(); }
+  _footOpacity() {
+    const o = this._fade * this._footV;
+    this.footMat.opacity = o; this.footMat.transparent = o < 0.999; this.footMat.depthWrite = o > 0.5;
+  }
 
   _place(name, pos, bx, by, bz) {
     const s = this.H, o = this.parts[name];
@@ -304,11 +328,13 @@ export class Mannequin {
     const lean = env.lean + extra, pTilt = lean * 0.4, wTilt = lean * 0.7;
 
     // ---------------- legs ----------------
-    // shank as near vertical as the floor allows with the feet flat; forward only as far as the
-    // calf needs to clear the seat's front edge; toes down when the seat is too high
+    // Shank as near vertical as the floor allows with the feet flat; forward only as far as the
+    // calf needs to clear the seat's front edge. When the seat is too high even at its lowest, the
+    // feet stand flat on a footrest as high as the shortfall; up to 1.5 cm is taken up by the shoe
+    // sole and the cushion, so the feet stay flat on the floor.
     const legs = {};
     let flat = true, toeOnly = false, dangling = false, kneesHigh = alpha < -7 * DEG;
-    const Ls = R.shank * s, ankleY = R.ankleH * s;
+    const Ls = R.shank * s, ankle0 = R.ankleH * s;
     const shankAt = (knee, sx, b) => new THREE.Vector3(sx * R.ankleHalf * s, knee.y - Math.cos(b) * Ls, knee.z + Math.sin(b) * Ls);
     const calfHits = (knee, ankle) => {
       const d = new THREE.Vector3().subVectors(ankle, knee).normalize();
@@ -320,25 +346,37 @@ export class Mannequin {
       }
       return false;
     };
+    // 1) knees, and the least forward shank angle at which the calf clears the seat front
+    let deficit = 0;
     for (const side of ['L', 'R']) {
       const sx = side === 'L' ? 1 : -1;
       const hj = hipJ(side, hip);
       const knee = hj.clone().addScaledVector(thighDir(side, alpha), TL);
-      const drop = knee.y - ankleY;
-      let beta = drop < Ls ? Math.acos(clamp(drop / Ls, -1, 1)) : 0;
-      let ankle = shankAt(knee, sx, beta);
-      for (let i = 0; i < 40 && calfHits(knee, ankle); i++) { beta += DEG; ankle = shankAt(knee, sx, beta); }
+      let beta0 = 0;
+      for (let i = 0; i < 40 && calfHits(knee, shankAt(knee, sx, beta0)); i++) beta0 += DEG;
+      legs[side] = { hj, knee, beta0, sx };
+      deficit = Math.max(deficit, knee.y - Math.cos(beta0) * Ls - ankle0);   // soles above the floor
+    }
+    // 2) footrest: shown above 1.5 cm (env.footrestV fades it in and out), as high as the shortfall
+    const fV = env.footrestV ?? (deficit > 0.015 ? 1 : 0), fu = fV * fV * (3 - 2 * fV);
+    const fr = deficit > 0 ? deficit * fu : 0;
+    // 3) feet on their support, the floor or the footrest
+    const ankleY = fr + ankle0;
+    for (const side of ['L', 'R']) {
+      const g = legs[side], knee = g.knee, drop = knee.y - ankleY;
+      const beta = Math.max(g.beta0, drop < Ls ? Math.acos(clamp(drop / Ls, -1, 1)) : 0);
+      const ankle = shankAt(knee, g.sx, beta);
       let pitch = 0;
-      if (ankle.y > ankleY + 0.001) {
-        // the foot can't reach flat: toes down towards the floor
+      if (ankle.y > ankleY + 0.0155) {
+        // the foot can't reach flat: toes down towards the support
         const ty = (R.ankleH - 0.006) * s, tz = 0.105 * s;
-        for (pitch = 0; pitch < 55 * DEG; pitch += 0.5 * DEG) if (ankle.y - ty * Math.cos(pitch) - tz * Math.sin(pitch) <= 0.001) break;
-        const lift = ankle.y - ty * Math.cos(pitch) - tz * Math.sin(pitch);
+        for (pitch = 0; pitch < 55 * DEG; pitch += 0.5 * DEG) if (ankle.y - fr - ty * Math.cos(pitch) - tz * Math.sin(pitch) <= 0.001) break;
+        const lift = ankle.y - fr - ty * Math.cos(pitch) - tz * Math.sin(pitch);
         flat = false;
         if (lift > 0.01) dangling = true; else toeOnly = true;
-      } else ankle.y = Math.max(ankle.y, ankleY);
+      } else ankle.y = ankleY;   // flat (a shortfall up to 1.5 cm goes into the sole and the cushion)
       if (beta > 32 * DEG) kneesHigh = true;
-      legs[side] = { hj, knee, ankle, pitch, beta };
+      Object.assign(g, { ankle, pitch, beta });
     }
 
     // ---------------- head ----------------
@@ -425,6 +463,7 @@ export class Mannequin {
       flat, toeOnly, dangling, kneesHigh,
       elbowAngle, onPads, stretch: stretchMax, headTouch,
       kneeY: legs.L.knee.y, kneeTarget, toePitch: Math.max(legs.L.pitch, legs.R.pitch) / DEG,
+      footDeficit: deficit, footrest: fr,
       hipY: hip.y, hipZ: hip.z,
       shoulderR: P([-R.shoulder[0], R.shoulder[1], R.shoulder[2]], lean, hip),
       nape,
@@ -461,6 +500,17 @@ export class Mannequin {
       const [hx, hz] = Mannequin.limbBasis(a.hd, Y);
       this._place('hand' + side, a.Wh, hx, a.hd, hz);
     }
+
+    // footrest: centred under the feet, heels on it, just clear of the chair's base
+    this._footV = fV;
+    const fm = this.footrest;
+    if (fr > 0.002) {
+      if (Math.abs(fr - this._footH) > 0.001) { fm.geometry.dispose(); fm.geometry = footrestGeometry(fr); this._footH = fr; }
+      const back = Math.max(Math.min(legs.L.ankle.z, legs.R.ankle.z) - 0.085, env.baseFrontZ ?? -Infinity);
+      fm.position.set(0, 0, back + FOOTREST.d / 2);
+      fm.visible = true;
+    } else fm.visible = false;
+    this._footOpacity();
 
     // sphere set used by the upholstery to make room for the body (soft cushion)
     // (slightly larger than the visible body where it meets the upholstery)
@@ -519,6 +569,7 @@ export class Mannequin {
     for (const p of cloud('pelvisSeat', P(R.pelvis, pTilt, hip), pTilt)) { const top = env.seatTop(p.x, p.z); if (top > -1) pc = Math.max(pc, top - p.y); }
     out.buttockSink = cm(pc);
     out.thighAngle = Math.round(alpha / DEG * 10) / 10;
+    out.footrest = { height: cm(this.info.footrest || 0), shortfall: cm(this.info.footDeficit || 0), shown: (this.info.footrest || 0) > 0.002 };
     // back: how far each zone presses into the backrest / lumbar cushion (negative = gap)
     out.back = {
       pelvis: depth(cloud('pelvis', P(R.pelvis, pTilt, hip), pTilt)),

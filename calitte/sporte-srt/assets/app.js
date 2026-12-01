@@ -294,6 +294,10 @@ function buildSurfaces() {
   let cz = 0.2, ct = -Infinity, ez = 0.3;
   for (let z = 0; z <= 0.40; z += 0.005) { const t = seat.at(0.09, z); if (t === -Infinity) continue; ez = z; if (t > ct) { ct = t; cz = z; } }
   SURF.crestZ = cz; SURF.edgeZ = ez;
+  // front of the base (casters) across the width of a footrest, so one stands clear of it
+  let bz = 0.3;
+  eachVertex('Base_Star', chairRoot, (v) => { if (Math.abs(v.x) < 0.24) bz = Math.max(bz, v.z); });
+  SURF.baseFrontZ = bz + 0.015;
   for (const S of ['R', 'L']) {
     let x0 = 9, x1 = -9, z0 = 9, z1 = -9, top = -9;
     scanInto([`Armrest_${S}_Pad`], N.arm[S].d, (v) => { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); top = Math.max(top, v.y); });
@@ -339,6 +343,7 @@ function makeEnv(V) {
     backDepth(p) { _p.copy(p).applyMatrix4(_invB); const z = surfZ(_p.x, _p.y); return z === -Infinity ? -1 : z - _p.z; },
     toBack: (p) => p.clone().applyMatrix4(_invB),
     pillowY: pY,
+    baseFrontZ: SURF.baseFrontZ,
     backN,
     lean: SURF.lean0 + (V.back - M.backUpright + V.tilt) * DEG,
     pads: { L: pads.L, R: pads.R },
@@ -395,12 +400,24 @@ const man = new Mannequin();
 scene.add(man.group);
 man.setFade(0);
 let manOn = true, manFade = 0, manFadeTarget = 0;
+// footrest: fades in when the feet are more than 1.5 cm short of the floor at the lowest seat
+// (decided by the fit, like the tip; its height follows the live pose)
+let footV = 0, footOn = false;
+function stepFootrest(dt) {
+  footOn = (lastFit?.info.footDeficit || 0) > 0.015;
+  const t = footOn ? 1 : 0;
+  if (footV === t) return false;
+  footV = reduceMotion ? t : clamp(footV + Math.sign(t - footV) * dt / 0.3, 0, 1);
+  poseDirty = true;
+  return true;
+}
 let preset = 'calisma';
 
 function solveFigure() {
   if (manFade <= 0.001) { dentU.uDentOn.value = 0; return; }
   const env = makeEnv(cur);
   env.rest = PRESETS[preset].rest;
+  env.footrestV = footV;
   man.solve(env, stat.cur);
   const sp = man.spheres;
   for (let i = 0; i < DENT_N; i++) {
@@ -534,16 +551,15 @@ function updateFit(opts = {}) {
 }
 function renderTips(fit) {
   const i = fit.info, pr = PRESETS[preset], tips = [];
-  if (fit.rawLift < -1.5 && !i.flat) tips.push(['soft', 'Koltuk en alçakta bile size biraz yüksek. Ayaklarınız tam basmazsa küçük bir ayak desteği rahatlatır.']);
+  if (i.footDeficit > 0.015) tips.push(['info', `Bu boyda ayaklarınızın altına yaklaşık ${Math.max(2, Math.round(i.footDeficit * 100))} cm'lik bir ayak desteği önerilir.`]);
   else if (fit.rawLift > P.seat.max + 0.6) tips.push(['soft', 'Koltuk en yüksekte. Dizleriniz kalçanızdan biraz yukarıda kalabilir.']);
-  else if (i.flat) tips.push(['ok', 'Ayaklarınız yere tam basıyor.']);
-  else if (i.toePitch <= 9) tips.push(['ok', 'Ayaklarınız yere basıyor, koltuk en alçakta.']);
+  else tips.push(['ok', 'Ayaklarınız yere tam basıyor.']);
   if (fit.neckRaw > P.neck.max + 1) tips.push(['soft', 'Boyun yastığı en üstte; enseniz yastığın biraz üstünde kalıyor.']);
   else if (fit.neckRaw < P.neck.min - 1) tips.push(['soft', 'Boyun yastığı en altta; ensenize biraz yüksek gelebilir.']);
   else tips.push(['ok', 'Boyun yastığı kayışıyla ensenize getirildi.']);
   if (pr.rest) tips.push(['ok', 'Sırtınız yatık, kollarınız kolçaklarda.']);
   else tips.push(['ok', i.elbowAngle <= 100 ? 'Önkollarınız kolçakta, dirsekler yaklaşık 90°.' : 'Önkollarınız kolçakta, rahat bir açıyla.']);
-  tipsEl.replaceChildren(...tips.slice(0, 3).map(([k, t]) => { const li = document.createElement('li'); if (k === 'soft') li.className = 'soft'; li.textContent = t; return li; }));
+  tipsEl.replaceChildren(...tips.slice(0, 3).map(([k, t]) => { const li = document.createElement('li'); if (k !== 'ok') li.className = k; li.textContent = t; return li; }));
 }
 function paintSlider() {
   const v = +boy.value, pct = ((v - 150) / 50) * 100;
@@ -1155,6 +1171,7 @@ renderer.setAnimationLoop((now) => {
   if (!ready) return;
   stepDemo(now);
   const springs = stepSprings(dt);
+  const footMoving = manFade > 0.001 && stepFootrest(dt);
   const fade = manFade !== manFadeTarget;
   if (fade) {
     manFade = reduceMotion ? manFadeTarget : clamp(manFade + Math.sign(manFadeTarget - manFade) * dt / 0.35, 0, 1);
@@ -1169,7 +1186,7 @@ renderer.setAnimationLoop((now) => {
   if (freeMoving) camera.updateProjectionMatrix();
   const camMoving = stepCam(now);
   const ctrl = camMoving ? false : controls.update(dt);
-  const active = springs || fade || camMoving || ctrl || freeMoving || controls.autoRotate || (!!demo && demo._paused === undefined);
+  const active = springs || fade || footMoving || camMoving || ctrl || freeMoving || controls.autoRotate || (!!demo && demo._paused === undefined);
   if (active || needs > 0) {
     if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
     renderer.render(scene, camera);
@@ -1230,7 +1247,7 @@ window.sporte = {
   setHeight(cm, opts = {}) { boy.value = String(cm); paintSlider(); updateFit({ instantStature: !!opts.instant }); if (opts.instant) { Object.assign(cur, target); for (const k of KEYS) vel[k] = 0; } },
   setPreset(p) { document.querySelector(`.presets [data-preset="${p}"]`)?.click(); },
   demo: (id) => startDemo(id),
-  settle() { for (const k of KEYS) { cur[k] = target[k]; vel[k] = 0; } stat.cur = stat.target; stat.vel = 0; manFade = manFadeTarget; man.setFade(smooth(manFade)); if (camTween) { camera.position.copy(camTween.p1); controls.target.copy(camTween.t1); camTween = null; } Object.assign(free, freeT); stepFree(0); camera.updateProjectionMatrix(); controls.update(); poseDirty = true; wake(); },
+  settle() { for (const k of KEYS) { cur[k] = target[k]; vel[k] = 0; } stat.cur = stat.target; stat.vel = 0; manFade = manFadeTarget; man.setFade(smooth(manFade)); footOn = (lastFit?.info.footDeficit || 0) > 0.015; footV = footOn ? 1 : 0; if (camTween) { camera.position.copy(camTween.p1); controls.target.copy(camTween.t1); camTween = null; } Object.assign(free, freeT); stepFree(0); camera.updateProjectionMatrix(); controls.update(); poseDirty = true; wake(); },
   info: () => ({ mode, preset, target: { ...target }, cur: { ...cur }, fit: lastFit && { values: lastFit.values, rawLift: lastFit.rawLift, info: lastFit.info }, man: man.info }),
   stopAuto() { controls.autoRotate = false; autoTouched = true; },
   // transparent PNG of the chair in the opening view, cropped to the framing box (for the poster)
