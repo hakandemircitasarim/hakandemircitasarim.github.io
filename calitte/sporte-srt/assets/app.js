@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
@@ -54,8 +53,8 @@ try {
   throw e;
 }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.7;
+renderer.toneMapping = THREE.LinearToneMapping;
+renderer.toneMappingExposure = 0.97;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -63,15 +62,41 @@ renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.75;
+const STUDIO = [
+  [-2.357, -2.721, 1.55, 3.5, 2.7, 5.06],
+  [0.303, -4.232, 3.0, 2.8, 2.8, 1.88],
+  [2.197, -0.977, 2.6, 2.0, 2.6, 2.07],
+  [-1.28, 2.035, 2.6, 2.0, 2.6, 0.955],
+  [-0.426, -0.491, 4.5, 3.1, 2.8, 0.76],
+];
+const STUDIO_AZ = Math.atan2(-2.687, 3.124);
+function studioEnvironment() {
+  const env = new THREE.Scene(), c = new THREE.Vector3(0, 0.68, 0);
+  env.add(new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(0.227), side: THREE.BackSide })));
+  for (const [x, y, z, w, h, l] of STUDIO) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(l), side: THREE.DoubleSide }));
+    m.position.set(x, z, -y).sub(c);
+    m.lookAt(0, 0, 0);
+    env.add(m);
+  }
+  const tex = pmrem.fromScene(env, 0, 0.1, 100).texture;
+  env.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+  return tex;
+}
+scene.environment = studioEnvironment();
+scene.environmentIntensity = 1.0;
+const viewDir = new THREE.Vector3();
+function followStudio() {
+  viewDir.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  scene.environmentRotation.y = Math.atan2(-viewDir.x, -viewDir.z) - STUDIO_AZ;
+}
 
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
 camera.position.set(-2.2, 1.3, 2.7);
 
-const key = new THREE.DirectionalLight(0xffffff, 2.0);
-key.position.set(0.5, 6.0, 0.9);
-key.target.position.set(0, 0.4, -0.15);
+const key = new THREE.DirectionalLight(0xffffff, 0.35);
+key.position.set(0.1, 6.0, 0.3);
+key.target.position.set(0, 0.4, 0);
 key.castShadow = true;
 key.shadow.mapSize.set(1024, 1024);
 Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 2, far: 9 });
@@ -80,7 +105,7 @@ key.shadow.bias = -0.0005;
 key.shadow.normalBias = 0.02;
 scene.add(key, key.target);
 
-const ground = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.ShadowMaterial({ opacity: 0.17 }));
+const ground = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.ShadowMaterial({ opacity: 0.12 }));
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -0.001;
 ground.receiveShadow = true;
@@ -388,9 +413,20 @@ function solveFigure() {
 }
 
 const DENT_N = 26;
-const dentU = { uDent: { value: Array.from({ length: DENT_N }, () => new THREE.Vector4(0, -10, 0, 0)) }, uDentOn: { value: 0 } };
+const dentU = { uDent: { value: Array.from({ length: DENT_N }, () => new THREE.Vector4(0, -10, 0, 0)) }, uDentOn: { value: 0 }, uAo: { value: 0.85 } };
 const DENT_MESHES = ['Seat_Cushion', 'Seat_Stitching', 'Lumbar_Support_Cover', 'Lumbar_Support_Emblem', 'Backrest_Upholstery',
   'Backrest_Stitching', 'Headrest_Pillow_Cover', 'Headrest_Pillow_Emblem', 'Headrest_Pillow_Strap', 'Backrest_Top_Embroidery'];
+const AO_FRAGMENT = `
+float ambientOcclusion = mix(1.0, vAo, uAo);
+reflectedLight.indirectDiffuse *= ambientOcclusion;
+#if defined( USE_SHEEN )
+  sheenSpecularIndirect *= ambientOcclusion;
+#endif
+#if defined( USE_ENVMAP ) && defined( STANDARD )
+  float dotNV = saturate( dot( geometryNormal, geometryViewDir ) );
+  reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNV, ambientOcclusion, material.roughness );
+#endif
+`;
 function patchDents() {
   const done = new Map();
   for (const name of DENT_MESHES) {
@@ -398,11 +434,22 @@ function patchDents() {
     if (!root) continue;
     root.traverse((o) => {
       if (!o.isMesh) return;
-      let m = done.get(o.material);
+      const ao = !!o.geometry.attributes._ao;
+      const key = o.material.uuid + (ao ? ':ao' : '');
+      let m = done.get(key);
       if (!m) {
         m = o.material.clone();
+        m.userData.ao = dentU.uAo;
         m.onBeforeCompile = (sh) => {
-          sh.uniforms.uDent = dentU.uDent; sh.uniforms.uDentOn = dentU.uDentOn;
+          sh.uniforms.uDent = dentU.uDent; sh.uniforms.uDentOn = dentU.uDentOn; sh.uniforms.uAo = dentU.uAo;
+          if (ao) {
+            sh.vertexShader = sh.vertexShader
+              .replace('#include <common>', '#include <common>\nattribute float _ao;\nvarying float vAo;')
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo = _ao;');
+            sh.fragmentShader = sh.fragmentShader
+              .replace('#include <common>', '#include <common>\nvarying float vAo;\nuniform float uAo;')
+              .replace('#include <aomap_fragment>', AO_FRAGMENT);
+          }
           sh.vertexShader = sh.vertexShader
             .replace('#include <common>', `#include <common>\nuniform vec4 uDent[${DENT_N}];\nuniform float uDentOn;`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -420,8 +467,8 @@ if (uDentOn > 0.001) {
   transformed -= normalize(objectNormal) * (push * uDentOn / length(modelMatrix[0].xyz));
 }`);
         };
-        m.customProgramCacheKey = () => 'dent' + DENT_N;
-        done.set(o.material, m);
+        m.customProgramCacheKey = () => 'dent' + DENT_N + (ao ? 'ao' : '');
+        done.set(key, m);
       }
       o.material = m;
     });
@@ -1094,6 +1141,7 @@ renderer.setAnimationLoop((now) => {
   const active = springs || fade || footMoving || camMoving || ctrl || freeMoving || controls.autoRotate || (!!demo && demo._paused === undefined);
   if (active || needs > 0) {
     if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
+    followStudio();
     renderer.render(scene, camera);
     updateOverlay(now);
     if (!active) needs = Math.max(0, needs - 1);
@@ -1144,6 +1192,7 @@ async function load() {
   applyRig(cur); chairRoot.updateMatrixWorld(true); solveFigure();
   renderer.shadowMap.needsUpdate = true;
   renderer.compile(scene, camera);
+  followStudio();
   renderer.render(scene, camera);
   requestAnimationFrame(() => html.classList.add('ready'));
   window.sporte.ready = true;
@@ -1174,7 +1223,7 @@ window.sporte = {
     let mx = 0, my = 0; const F = boxes[opts.box || VIEWS[view].box || view] || boxes.front34, v = new THREE.Vector3();
     for (let i = 0; i < F.pts.length; i += 3) { v.set(F.pts[i], F.pts[i + 1], F.pts[i + 2]).project(camera); mx = Math.max(mx, Math.abs(v.x)); my = Math.max(my, Math.abs(v.y)); }
     v.copy(t).project(camera);
-    renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
+    renderer.shadowMap.needsUpdate = true; followStudio(); renderer.render(scene, camera);
     const cw = Math.round(mx * 1.2 * size), ch = Math.round(my * 1.2 * size);
     const cx = (v.x * 0.5 + 0.5) * size, cy = (-v.y * 0.5 + 0.5) * size;
     const c2 = document.createElement('canvas'); c2.width = cw; c2.height = ch;
@@ -1188,7 +1237,7 @@ window.sporte = {
   },
   view(name, az, el, box) { if (az !== undefined) VIEWS[name] = { az, el, box }; goView(name, { instant: true }); },
   pauseDemo(t) { if (demo) { demo._paused = t; wake(); } },
-  frame() { applyRig(cur); chairRoot.updateMatrixWorld(true); solveFigure(); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); updateOverlay(performance.now()); },
+  frame() { applyRig(cur); chairRoot.updateMatrixWorld(true); solveFigure(); renderer.shadowMap.needsUpdate = true; followStudio(); renderer.render(scene, camera); updateOverlay(performance.now()); },
   measure() { const m = man.measure(); return m && { ...m, fit: lastFit && { values: lastFit.values, rawLift: lastFit.rawLift, neckRaw: lastFit.neckRaw } }; },
 };
 
