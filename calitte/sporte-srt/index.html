@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Calitte Sporte SRT · Aytaşı</title>
-<meta name="description" content="Koltuğu 3D inceleyin, boyunuza göre nasıl oturduğunuzu görün, hareketlerini ve ölçülerini keşfedin.">
+<meta name="description" content="Koltuğu 3D inceleyin, boyunuza göre nasıl oturduğunuzu görün, hareketlerine ve ölçülerine bakın.">
 <meta name="color-scheme" content="light only">
 <meta name="theme-color" content="#efeeea">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Calitte Sporte SRT · Aytaşı">
-<meta property="og:description" content="3D inceleyin, boyunuza göre görün.">
+<meta property="og:description" content="Koltuğu 3D inceleyin, boyunuza göre nasıl oturduğunuzu görün.">
 <meta property="og:url" content="https://hakandemircitasarim.github.io/calitte/sporte-srt/">
 <meta property="og:image" content="https://hakandemircitasarim.github.io/calitte/sporte-srt/sporte-srt-aytasi-paylasim.jpg">
 <meta property="og:image:width" content="1200">
@@ -22,14 +22,12 @@
 <link rel="preload" href="/assets/fonts/archivo-latin-ext-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/poster.webp" as="image" type="image/webp">
 <script>
-  // ?embed=1: sade görünüm. #sana-gore, #hareketler, #olculer: doğrudan o bölüm.
   (function () {
     var q = new URLSearchParams(location.search), de = document.documentElement;
     if (q.get('embed') === '1') de.classList.add('embed');
     var m = (q.get('mod') || location.hash.slice(1) || '').toLowerCase();
     if (!/^(incele|sana-gore|hareketler|olculer)$/.test(m)) m = 'incele';
     de.setAttribute('data-mode', m);
-    // Modeli hemen indirmeye başla (betiklerle paralel), ilerlemeyi göster.
     window.__chairGLB = fetch('assets/chair.glb').then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       var total = +res.headers.get('Content-Length') || 0;
@@ -138,7 +136,7 @@
           <button type="button" role="radio" data-preset="dinlenme" aria-checked="false">Dinlenme</button>
         </div>
         <ul class="tips" id="tips" aria-live="polite"></ul>
-        <p class="fine">Genel ergonomik oranlara dayanır, tıbbi tavsiye değildir.</p>
+        <p class="fine">Ortalama vücut ölçülerine göre hesaplanır.</p>
       </section>
 
       <section class="pane" id="pane-hareketler" role="tabpanel" aria-labelledby="tab-hareketler">

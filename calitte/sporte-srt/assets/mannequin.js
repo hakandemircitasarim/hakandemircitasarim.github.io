@@ -1,36 +1,27 @@
-// Seated reference figure: a frosted, artist's-mannequin style body that sits in the chair.
-// Segment lengths are fractions of stature from standard 50th-percentile data (ISO 7250,
-// Drillis–Contini). The pose is solved against the real chair surfaces (seat top, backrest front,
-// armrest pads) every time the chair or the stature changes, so it follows the chair as it moves.
 import * as THREE from 'three';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// Body ratios (x stature H). Seated landmarks above the compressed seat, trunk upright:
-//   sitting height 0.52 · shoulder (acromion) 0.34 · elbow rest 0.133 · nape 0.42
-//   popliteal 0.25 + shoe · buttock–popliteal 0.28 · buttock–knee 0.34
-// Torso offsets are from the midpoint of the hip joints, in the torso frame (y up the trunk, z forward).
 export const R = {
-  hipAboveSeat: 0.05,             // hip joint centres above the compressed seat
-  buttock: 0.065,                 // back of the buttocks behind the hip joints
+  hipAboveSeat: 0.05,
+  buttock: 0.065,
   hipHalf: 0.050, kneeHalf: 0.062, ankleHalf: 0.066,
-  thigh: 0.245, shank: 0.246,     // hip joint–knee joint, knee joint–ankle joint
-  kneeR: 0.035,                   // back of the knee (thigh underside) below the knee joint
-  ankleH: 0.053,                  // ankle joint above the floor, foot flat: 0.039 + a 0.014 shoe sole (≈2.5 cm)
-  pelvis: [0, 0.016, -0.004],     // pelvis egg centre (half sizes 0.09 · 0.066 · 0.061)
-  lumbar: [0, 0.094, -0.03],      // waist ball centre
-  chest: [0, 0.22, -0.022],       // chest egg centre
-  shoulder: [0.105, 0.265, -0.012], shoulderR: 0.028,   // joint centre; acromion = joint + ball radius
+  thigh: 0.245, shank: 0.246,
+  kneeR: 0.035,
+  ankleH: 0.053,
+  pelvis: [0, 0.016, -0.004],
+  lumbar: [0, 0.094, -0.03],
+  chest: [0, 0.22, -0.022],
+  shoulder: [0.105, 0.265, -0.012], shoulderR: 0.028,
   neckBase: [0, 0.285, -0.016], neck: 0.095, headUp: 0.026,
-  nape: 0.37,                     // back of the neck, above the hip joints along the trunk
+  nape: 0.37,
   upperArm: 0.163, forearm: 0.146, hand: 0.098,
-  elbowR: 0.0195,                 // elbow underside below the elbow joint
+  elbowR: 0.0195,
 };
-export const SHOE = 0.025;        // metres, for the seat-height rule (popliteal height + shoe)
+export const SHOE = 0.025;
 
-// radius profiles (x H) along each limb, shared by the meshes and the solver
 const PROF = {
   thigh: [[0, 0.05], [0.3, 0.047], [1, 0.035]],
   shank: [[0, 0.032], [0.28, 0.034], [1, 0.019]],
@@ -45,9 +36,7 @@ function profAt(prof, t) {
   return lerp(ra, rb, u * u * (3 - 2 * u));
 }
 
-/* ---------------- geometry (unit stature; parts are scaled by H when placed) ---------------- */
 function limb(len, prof, seg = 28) {
-  // lathe along +Y from 0 (proximal joint) to len (distal joint), smooth radius profile, round caps
   const pts = [];
   const r0 = prof[0][1], r1 = prof[prof.length - 1][1];
   for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + (i / 8) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.cos(a) * r0, Math.sin(a) * r0)); }
@@ -58,7 +47,6 @@ function limb(len, prof, seg = 28) {
   return new THREE.LatheGeometry(pts, seg);
 }
 function egg(ax, ay, az, k = 0, seg = 40, rings = 30) {
-  // unit sphere profile, wider at the top (k > 0) or at the bottom (k < 0), scaled to half-sizes
   const pts = [];
   for (let i = 0; i <= rings; i++) {
     const a = -Math.PI / 2 + (i / rings) * Math.PI;
@@ -71,7 +59,6 @@ function egg(ax, ay, az, k = 0, seg = 40, rings = 30) {
   return g;
 }
 const ball = (r) => new THREE.SphereGeometry(r, 28, 18);
-// footrest: a low block with softly rounded edges (metres; bottom on the floor, centred in x and z)
 const FOOTREST = { w: 0.44, d: 0.33, r: 0.035 };
 function footrestGeometry(h) {
   const { w, d, r } = FOOTREST, sh = new THREE.Shape();
@@ -86,9 +73,6 @@ function footrestGeometry(h) {
   return g;
 }
 
-/* ---------------- frosted material ----------------
- * A depth-only pass first, then a soft translucent colour pass with depthFunc <=, so overlapping
- * parts never double up; edges get denser and a little cooler, like thick frosted glass. */
 function makeMaterials() {
   const depth = new THREE.MeshBasicMaterial({ colorWrite: false });
   const color = new THREE.MeshStandardMaterial({
@@ -110,10 +94,8 @@ function makeMaterials() {
   return { depth, color, u };
 }
 
-/* ---------------- mannequin ---------------- */
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const NY = new THREE.Vector3(0, -1, 0);
-// rotate about +X so that a positive angle leans +Y backwards (towards -Z)
 const rotX = (a, v) => v.applyAxisAngle(X, -a);
 function decimate(arr, n) {
   if (arr.length <= n) return arr;
@@ -134,7 +116,6 @@ export class Mannequin {
     this.info = {};
     this.spheres = [];
     this._build();
-    // footrest for short users (a plain accessory, not part of the chair)
     this.footMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.92, metalness: 0, transparent: true, opacity: 0 });
     this.footrest = new THREE.Mesh(new THREE.BufferGeometry(), this.footMat);
     this.footrest.name = 'Footrest'; this.footrest.castShadow = true; this.footrest.receiveShadow = true; this.footrest.visible = false;
@@ -165,10 +146,10 @@ export class Mannequin {
 
   _build() {
     const pelvis = egg(0.09, 0.066, 0.061, -0.22);
-    this._part('pelvis', pelvis, (v) => v.z < -0.025, 140);        // back of the pelvis (backrest contact)
-    this._sample('pelvisSeat', pelvis, (v) => v.y < -0.04, 90);     // buttocks (seat contact)
+    this._part('pelvis', pelvis, (v) => v.z < -0.025, 140);
+    this._sample('pelvisSeat', pelvis, (v) => v.y < -0.04, 90);
     this._part('waist', (() => { const g = ball(0.05); g.scale(1.3, 1.0, 0.92); return g; })(), (v) => v.z < 0, 60);
-    this._part('chest', egg(0.096, 0.096, 0.064, 0.2), (v) => v.z < 0 && v.y > -0.015, 140);   // upper back: shoulder blades
+    this._part('chest', egg(0.096, 0.096, 0.064, 0.2), (v) => v.z < 0 && v.y > -0.015, 140);
     this._part('neck', limb(R.neck + 0.012, PROF.neck), (v) => v.z < -0.012, 60);
     this._part('head', (() => { const g = egg(0.043, 0.064, 0.053, 0.2); g.rotateX(-0.24); g.translate(0, 0, 0.004); return g; })(), (v) => v.z < 0.01, 60);
     for (const s of ['L', 'R']) {
@@ -182,14 +163,13 @@ export class Mannequin {
       this._part('shank' + s, limb(R.shank, PROF.shank));
       this._part('ankle' + s, ball(0.02));
       this._part('foot' + s, (() => {
-        // shoe-last shape along +Z; flat sole at y = -ankleH (foot frame origin = ankle joint)
         const g = egg(0.0275, 0.028, 0.074, 0.0, 32, 26);
         const p = g.attributes.position;
         for (let i = 0; i < p.count; i++) {
           let x = p.getX(i), y = p.getY(i); const z = p.getZ(i);
-          y *= 1 - 0.34 * clamp((z + 0.01) / 0.08, 0, 1);    // instep lower towards the toes
-          x *= 1 - 0.16 * clamp(-z / 0.06, 0, 1);            // narrower heel
-          y = Math.max(y, -0.021);                           // flat sole
+          y *= 1 - 0.34 * clamp((z + 0.01) / 0.08, 0, 1);
+          x *= 1 - 0.16 * clamp(-z / 0.06, 0, 1);
+          y = Math.max(y, -0.021);
           p.setXYZ(i, x, y, z);
         }
         g.computeVertexNormals();
@@ -231,15 +211,6 @@ export class Mannequin {
     o.matrixWorldNeedsUpdate = true;
   }
 
-  /**
-   * Solve the seated pose against the chair (all positions in world space, metres).
-   * env.seatTop(x, z)  -> seat top y at (x, z), or -Infinity off the seat
-   * env.crestZ         -> z of the front roll's crest (the thighs may clear the seat beyond it)
-   * env.backPen(p)     -> how far p is inside the backrest front beyond what the padding gives
-   * env.backN          -> backrest forward normal; env.lean -> backrest surface lean from vertical (rad)
-   * env.pads.L / .R    -> { a, b }: rear and front points on the pad top centre line
-   * env.rest           -> reclined style: the head rests back
-   */
   solve(env, H, dry = false, opts = {}) {
     const keepH = this.H;
     this.H = H;
@@ -252,20 +223,16 @@ export class Mannequin {
     const hipJ = (side, hip) => new THREE.Vector3((side === 'L' ? 1 : -1) * R.hipHalf * s, 0, 0).add(hip);
     const thighDir = (side, a) => new THREE.Vector3((side === 'L' ? 1 : -1) * (R.kneeHalf - R.hipHalf) / R.thigh, -Math.sin(a), Math.cos(a)).normalize();
     const TL = R.thigh * s;
-    const kneeTarget = (R.ankleH + R.shank) * s;       // knee joint height with the shank vertical, feet flat
+    const kneeTarget = (R.ankleH + R.shank) * s;
 
     let hip = new THREE.Vector3(0, env.seatTop(0, 0.05) + R.hipAboveSeat * s, 0.0);
     let alpha = 0, extra = 2 * DEG, iters = 18, seatFit = null;
     const nz = Math.max(0.35, env.backN.z);
-    // start from a nearby earlier pose when there is one (the live figure, or a chained fit)
     const w = opts.warm || (dry ? null : this._warm);
     if (w && Math.abs(w.H - H) < 0.03 && Math.abs(w.lean - env.lean) < 4 * DEG) {
       hip.copy(w.hip); alpha = w.alpha; extra = w.extra; iters = 6;
     }
 
-    // Seat: the buttocks sink 1.5–3.5 cm into the cushion; the thighs rest along their length
-    // (no gap from mid-thigh to the front roll's crest) and press into the soft front roll as needed
-    // to stay about level, knees at or a little below the hips.
     const fitSeat = (hipZ, pTilt) => {
       const base = new THREE.Vector3(0, 0, hipZ);
       let pc = -Infinity;
@@ -293,7 +260,7 @@ export class Mannequin {
         if (!Number.isFinite(yT)) return;
         const y = Math.max(Math.min(yT + 0.002, pc - 0.015), pc - 0.035);
         const gap = Math.max(0, y - yT - 0.002), sink = Math.max(0, yP - y);
-        const rise = -Math.sin(a) * TL;                     // knee joint above the hip joint
+        const rise = -Math.sin(a) * TL;
         const cost = 10 * gap + 0.5 * sink + 3 * Math.max(0, sink - 0.03) + Math.max(0, rise) + 0.3 * Math.max(0, -rise - 0.02);
         if (!best || cost < best.cost) best = { a, y, cost, gap, sink, rise };
       };
@@ -304,7 +271,6 @@ export class Mannequin {
 
     for (let it = 0; it < iters; it++) {
       const lean = env.lean + extra, pTilt = lean * 0.4, wTilt = lean * 0.7;
-      // 1) back: the pelvis goes all the way back into the lumbar cushion, the chest just touches
       const low = [], up = [];
       cloud('pelvis', P(R.pelvis, pTilt, hip), pTilt, low);
       cloud('waist', P(R.lumbar, wTilt, hip), wTilt, low);
@@ -312,33 +278,23 @@ export class Mannequin {
       let penLow = -1, penUp = -1;
       for (const p of low) penLow = Math.max(penLow, env.backPen(p));
       for (const p of up) penUp = Math.max(penUp, env.backPen(p));
-      // (backPen already subtracts the padding's give, so 0 = resting on it)
       const push = Math.max(penLow, penUp);
       if (Number.isFinite(push)) hip.z += clamp(push / nz, -0.08, 0.08);
-      // the trunk turns until the upper back and the lower back both rest: further back when the
-      // upper back is off the backrest, more upright when it holds the pelvis off the lumbar cushion
-      // (damped, so the two contacts settle instead of see-sawing; the last pass only pushes)
       const step = it < iters - 1 ? Math.min(1.2 * DEG, Math.abs(penUp - penLow) * 2) : 0;
       if (penUp < penLow - 0.003) extra = Math.min(extra + step, 18 * DEG);
       else if (penUp > penLow + 0.003) extra = Math.max(extra - step, -20 * DEG);
-      // 2) seat
       const r = fitSeat(hip.z, pTilt);
       if (r && Number.isFinite(r.y)) { hip.y = r.y; alpha = r.a; seatFit = r; }
     }
     const lean = env.lean + extra, pTilt = lean * 0.4, wTilt = lean * 0.7;
 
-    // ---------------- legs ----------------
-    // Shank as near vertical as the floor allows with the feet flat; forward only as far as the
-    // calf needs to clear the seat's front edge. When the seat is too high even at its lowest, the
-    // feet stand flat on a footrest as high as the shortfall; up to 1.5 cm is taken up by the shoe
-    // sole and the cushion, so the feet stay flat on the floor.
     const legs = {};
     let flat = true, toeOnly = false, dangling = false, kneesHigh = alpha < -7 * DEG;
     const Ls = R.shank * s, ankle0 = R.ankleH * s;
     const shankAt = (knee, sx, b) => new THREE.Vector3(sx * R.ankleHalf * s, knee.y - Math.cos(b) * Ls, knee.z + Math.sin(b) * Ls);
     const calfHits = (knee, ankle) => {
       const d = new THREE.Vector3().subVectors(ankle, knee).normalize();
-      const back = new THREE.Vector3(0, -d.z, d.y);            // towards the calf (seat side), in the side plane
+      const back = new THREE.Vector3(0, -d.z, d.y);
       for (const t of [0.06, 0.14, 0.22, 0.3, 0.4]) {
         const p = knee.clone().lerp(ankle, t).addScaledVector(back, profAt(PROF.shank, t) * s);
         const top = env.seatTop(p.x, p.z);
@@ -346,7 +302,6 @@ export class Mannequin {
       }
       return false;
     };
-    // 1) knees, and the least forward shank angle at which the calf clears the seat front
     let deficit = 0;
     for (const side of ['L', 'R']) {
       const sx = side === 'L' ? 1 : -1;
@@ -355,12 +310,10 @@ export class Mannequin {
       let beta0 = 0;
       for (let i = 0; i < 40 && calfHits(knee, shankAt(knee, sx, beta0)); i++) beta0 += DEG;
       legs[side] = { hj, knee, beta0, sx };
-      deficit = Math.max(deficit, knee.y - Math.cos(beta0) * Ls - ankle0);   // soles above the floor
+      deficit = Math.max(deficit, knee.y - Math.cos(beta0) * Ls - ankle0);
     }
-    // 2) footrest: shown above 1.5 cm (env.footrestV fades it in and out), as high as the shortfall
     const fV = env.footrestV ?? (deficit > 0.015 ? 1 : 0), fu = fV * fV * (3 - 2 * fV);
     const fr = deficit > 0 ? deficit * fu : 0;
-    // 3) feet on their support, the floor or the footrest
     const ankleY = fr + ankle0;
     for (const side of ['L', 'R']) {
       const g = legs[side], knee = g.knee, drop = knee.y - ankleY;
@@ -368,18 +321,16 @@ export class Mannequin {
       const ankle = shankAt(knee, g.sx, beta);
       let pitch = 0;
       if (ankle.y > ankleY + 0.0155) {
-        // the foot can't reach flat: toes down towards the support
         const ty = (R.ankleH - 0.006) * s, tz = 0.105 * s;
         for (pitch = 0; pitch < 55 * DEG; pitch += 0.5 * DEG) if (ankle.y - fr - ty * Math.cos(pitch) - tz * Math.sin(pitch) <= 0.001) break;
         const lift = ankle.y - fr - ty * Math.cos(pitch) - tz * Math.sin(pitch);
         flat = false;
         if (lift > 0.01) dangling = true; else toeOnly = true;
-      } else ankle.y = ankleY;   // flat (a shortfall up to 1.5 cm goes into the sole and the cushion)
+      } else ankle.y = ankleY;
       if (beta > 32 * DEG) kneesHigh = true;
       Object.assign(g, { ankle, pitch, beta });
     }
 
-    // ---------------- head ----------------
     const neckB = P(R.neckBase, lean, hip), fwdT = rotX(lean, Z.clone());
     const headAt = (a, off = 0) => {
       const neckTop = neckB.clone().add(rotX(a, new THREE.Vector3(0, R.neck * s, 0.004 * s))).addScaledVector(fwdT, off);
@@ -393,27 +344,20 @@ export class Mannequin {
     };
     let hp, hoff = 0;
     if (env.rest) {
-      // the head stays about in line with the reclined trunk and rests back; it tips forward only
-      // a few degrees, after that the neck eases forward instead
       const thr = 0.01;
       hp = lean - 2 * DEG;
       for (let i = 0; i < 7 && headPen(hp) > thr; i++) hp -= 1.5 * DEG;
       for (let i = 0; i < 8 && headPen(hp, hoff) > thr; i++) hoff += 0.004 * s;
       for (let i = 0; i < 5 && headPen(hp, hoff) < -0.006; i++) hp += 1.5 * DEG;
     } else {
-      // upright styles: the head is carried upright above the neck pillow (soft, it gives a little)
       hp = lean * 0.3;
       for (let i = 0; i < 30 && headPen(hp) > 0.012; i++) hp -= 2 * DEG;
     }
     const head = headAt(hp, hoff);
     const headTouch = headPen(hp, hoff) > -0.02;
-    // nape: back of the neck at R.nape along the trunk
     const tn = (R.nape - R.neckBase[1]) / R.neck;
     const nape = neckB.clone().lerp(head.neckTop, tn).addScaledVector(fwdT, -profAt(PROF.neck, tn) * s);
 
-    // ---------------- arms ----------------
-    // The forearm rests along the pad (wrist on its centre line), the elbow on the pad or just
-    // behind it, the upper arm keeps its length; of those, the elbow closest to 90°.
     const arms = {};
     let elbowAngle = 0, onPads = true, stretchMax = 0;
     for (const side of (opts.arms === false ? [] : ['L', 'R'])) {
@@ -424,7 +368,7 @@ export class Mannequin {
       const dir = new THREE.Vector3().subVectors(pad.b, pad.a); const padLen = dir.length(); dir.normalize();
       const at = (t, r) => { const e = pad.a.clone().addScaledVector(dir, t * padLen); e.y += r * s; return e; };
       const inward = new THREE.Vector3(-sx, 0, 0), out = inward.clone().negate();
-      const fwd = dir.clone().setY(0).normalize(), rW = 0.0215, rE = R.elbowR;   // (rW: the forearm's thickest part rests)
+      const fwd = dir.clone().setY(0).normalize(), rW = 0.0215, rE = R.elbowR;
       const d = new THREE.Vector3(), ua = new THREE.Vector3(), fa = new THREE.Vector3();
       let best = null;
       const tryArm = (t, th, k) => {
@@ -433,7 +377,7 @@ export class Mannequin {
         d.copy(fwd).multiplyScalar(-Math.cos(th * DEG)).addScaledVector(Y, Math.sin(th * DEG)).addScaledVector(out, k * 0.09).normalize();
         const Et = Wt.clone().addScaledVector(d, Lf);
         const tE = t + (Lf * d.dot(dir)) / padLen;
-        if (tE > -0.02 * s / padLen && Et.y < at(clamp(tE, 0, 1), rE).y - 1e-4) return;   // never into the pad
+        if (tE > -0.02 * s / padLen && Et.y < at(clamp(tE, 0, 1), rE).y - 1e-4) return;
         ua.subVectors(S, Et).normalize(); fa.subVectors(Wt, Et).normalize();
         const ang = Math.acos(clamp(ua.dot(fa), -1, 1)) / DEG;
         const err = Math.abs(Et.distanceTo(S) - L) + 0.0004 * th * s + 0.02 * s * Math.max(0, t - 1)
@@ -448,7 +392,6 @@ export class Mannequin {
       if (best.tE < 0) onPads = false;
       const fd = new THREE.Vector3().subVectors(W, E).setY(0).normalize();
       stretchMax = Math.max(stretchMax, Math.abs(E.distanceTo(S) / L - 1));
-      // the hand lies flat on the pad, fingers easing down where they reach past its front edge
       const handLen = 0.092 * s, over = new THREE.Vector3().subVectors(W, pad.b).dot(dir) + handLen;
       const droop = 0.08 + 0.3 * clamp((over - 0.4 * handLen) / (0.4 * handLen), 0, 1);
       const Wh = W.clone(); Wh.y -= 0.004 * s;
@@ -473,7 +416,6 @@ export class Mannequin {
     this._warm = result.warm;
     this._state = { env, s, hip: hip.clone(), lean, pTilt, wTilt, alpha, hp, legs, arms, head, nape, seatFit };
 
-    // ---------------- place the meshes ----------------
     const basis = (a) => [X.clone(), rotX(a, Y.clone()), rotX(a, Z.clone())];
     this._place('pelvis', P(R.pelvis, pTilt, hip), ...basis(pTilt));
     this._place('waist', P(R.lumbar, wTilt, hip), ...basis(wTilt));
@@ -501,7 +443,6 @@ export class Mannequin {
       this._place('hand' + side, a.Wh, hx, a.hd, hz);
     }
 
-    // footrest: centred under the feet, heels on it, just clear of the chair's base
     this._footV = fV;
     const fm = this.footrest;
     if (fr > 0.002) {
@@ -512,8 +453,6 @@ export class Mannequin {
     } else fm.visible = false;
     this._footOpacity();
 
-    // sphere set used by the upholstery to make room for the body (soft cushion)
-    // (slightly larger than the visible body where it meets the upholstery)
     const sp = this.spheres; sp.length = 0;
     const add = (c, r) => sp.push({ c, r: r * s });
     for (const dx of [-0.045, 0.045]) add(P([dx, -0.002, -0.012], pTilt, hip), 0.05);
@@ -533,7 +472,6 @@ export class Mannequin {
     return result;
   }
 
-  /** Contacts of the last solved pose, in cm (positive = pressing into the padding, negative = gap). */
   measure() {
     const st = this._state; if (!st) return null;
     const { env, s, hip, lean, pTilt, wTilt, alpha, hp, legs, arms, nape } = st;
@@ -546,7 +484,6 @@ export class Mannequin {
       return cm(m);
     };
     const out = { H: s, lean: Math.round(lean / DEG * 10) / 10, extra: Math.round((lean - env.lean) / DEG * 10) / 10 };
-    // thighs: underside against the seat top along the length (to the front roll's crest)
     for (const side of ['L', 'R']) {
       const g = legs[side];
       const d = new THREE.Vector3().subVectors(g.knee, g.hj).normalize();
@@ -561,7 +498,6 @@ export class Mannequin {
         sinkMax = Math.max(sinkMax, -gap);
       }
       out['thigh' + side] = { gapMax: cm(gapMax), sinkMax: cm(sinkMax), along: prof };
-      // back of the knee against the seat's front edge (positive: in front of it)
       const pop = g.hj.clone().addScaledVector(d, (R.thigh - 0.03) * s).addScaledVector(bz, R.kneeR * s);
       out['knee' + side] = { popVsEdge: cm(pop.z - env.edgeZ), kneeOverHip: cm(g.knee.y - g.hj.y), shankFromVertical: Math.round(g.beta / DEG), toesDown: Math.round(g.pitch / DEG) };
     }
@@ -570,18 +506,15 @@ export class Mannequin {
     out.buttockSink = cm(pc);
     out.thighAngle = Math.round(alpha / DEG * 10) / 10;
     out.footrest = { height: cm(this.info.footrest || 0), shortfall: cm(this.info.footDeficit || 0), shown: (this.info.footrest || 0) > 0.002 };
-    // back: how far each zone presses into the backrest / lumbar cushion (negative = gap)
     out.back = {
       pelvis: depth(cloud('pelvis', P(R.pelvis, pTilt, hip), pTilt)),
       waist: depth(cloud('waist', P(R.lumbar, wTilt, hip), wTilt)),
       chest: depth(cloud('chest', P(R.chest, lean, hip), lean)),
-      shoulderBlades: depth(cloud('chest', P(R.chest, lean, hip), lean), false),   // incl. the side bolsters
+      shoulderBlades: depth(cloud('chest', P(R.chest, lean, hip), lean), false),
     };
-    // neck pillow at the nape
     const nl = env.toBack(nape);
     out.nape = { aboveSeat: cm(nape.y - (hip.y - R.hipAboveSeat * s)), vsPillowCentre: cm(nl.y - env.pillowY), pillowContact: cm(env.backDepth(nape)) };
     out.head = { contact: depth(cloud('head', st.head.c, hp)), pitchVsTrunk: Math.round((hp - lean) / DEG) };
-    // arms
     for (const side of ['L', 'R']) {
       const a = arms[side];
       const ua = new THREE.Vector3().subVectors(a.S, a.E), fa = new THREE.Vector3().subVectors(a.W, a.E);

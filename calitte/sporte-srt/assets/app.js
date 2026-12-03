@@ -17,45 +17,35 @@ const $ = (s, el = document) => el.querySelector(s);
 const html = document.documentElement;
 const EMBED = html.classList.contains('embed');
 
-/* ------------------------------------------------------------------ *
- * Model facts (metres unless noted). Measured on the rigged model; ranges from the catalogue.
- * ------------------------------------------------------------------ */
 const M = {
-  pistonRest: 0.0710,                  // visible chrome piston at the lowest setting
-  tubeRest: { R: 0.0440, L: 0.04429 }, // armrest inner tube at the lowest setting
-  backUpright: 96,                     // deg, backrest to floor in the upright position
+  pistonRest: 0.0710,
+  tubeRest: { R: 0.0440, L: 0.04429 },
+  backUpright: 96,
 };
 const P = {
-  seat: { min: 0, max: 10, def: 0 },      // gas-lift travel, cm (catalogue: 135-145 cm overall)
-  tilt: { min: 0, max: 12, def: 0 },      // rocking, deg (illustrative)
-  back: { min: 96, max: 170, def: 96 },   // backrest angle to the floor, deg (catalogue max 170)
-  armH: { min: 0, max: 10, def: 0 },      // armrest height travel, cm (catalogue 65-75 cm)
-  armD: { min: -3, max: 3, def: 0 },      // armrest forward(+)/back(-), cm (illustrative)
-  armW: { min: -2.5, max: 2.5, def: 0 },  // armrest outward(+)/inward(-) per side, cm (illustrative)
-  armA: { min: -15, max: 15, def: 0 },    // armrest pad angle, inward(+)/outward(-), deg (illustrative)
-  neck: { min: -22, max: 12.5, def: 0 },  // neck pillow slid along the backrest on its strap, cm
+  seat: { min: 0, max: 10, def: 0 },
+  tilt: { min: 0, max: 12, def: 0 },
+  back: { min: 96, max: 170, def: 96 },
+  armH: { min: 0, max: 10, def: 0 },
+  armD: { min: -3, max: 3, def: 0 },
+  armW: { min: -2.5, max: 2.5, def: 0 },
+  armA: { min: -15, max: 15, def: 0 },
+  neck: { min: -22, max: 12.5, def: 0 },
 };
 const KEYS = Object.keys(P);
 const DEFAULTS = Object.fromEntries(KEYS.map((k) => [k, P[k].def]));
 
-// Suggested sitting styles (backrest angle, armrests). The armrest height itself follows the elbow.
 const PRESETS = {
   calisma: { back: 100, armA: 0, armH: 0, rest: false, label: 'Çalışma' },
   oyun: { back: 105, armA: 6, armH: 0, rest: false, label: 'Oyun' },
   dinlenme: { back: 135, armA: 0, armH: -1.5, rest: true, label: 'Dinlenme' },
 };
 
-/* ------------------------------------------------------------------ *
- * DOM
- * ------------------------------------------------------------------ */
 const stage = $('#stage'), canvas = $('#view'), dock = $('#dock'), panes = $('#panes');
 const loaderEl = $('.loader'), svg = $('#annot'), tagsEl = $('#tags');
 const boy = $('#boy'), boyOut = $('#boyOut'), tipsEl = $('#tips'), manToggle = $('#manToggle');
 const demoNow = $('#demoNow');
 
-/* ------------------------------------------------------------------ *
- * Renderer, scene, light (calibrated earlier against the catalogue photo)
- * ------------------------------------------------------------------ */
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -107,9 +97,6 @@ controls.rotateSpeed = 0.8;
 controls.autoRotateSpeed = -0.75;
 controls.target.set(0, 0.64, 0);
 
-/* ------------------------------------------------------------------ *
- * Rig (node names and pivots from the rigged GLB)
- * ------------------------------------------------------------------ */
 const N = { arm: { R: {}, L: {} } };
 const REST = new Map();
 let chairRoot = null;
@@ -158,7 +145,6 @@ function applyRig(V) {
     a.sw.rotation.y = -out * V.armA * DEG;
     a.d.position.z = r(a.d).p.z + V.armD / 100;
   }
-  // neck pillow: slides along the backrest; its strap follows the backrest's cross-section there
   const dy = (V.neck || 0) / 100, pz = pillowDZ(dy), k = strapK(dy), g = r(N.pillow), st = r(N.strap);
   N.pillow.position.y = g.p.y + dy;
   N.pillow.position.z = g.p.z + pz;
@@ -166,7 +152,6 @@ function applyRig(V) {
   N.strap.position.x = st.p.x * k.x;
   N.strap.position.z = k.z * (g.p.z + st.p.z) - g.p.z - pz;
 }
-// (backrest frame) the pillow keeps to the backrest's front surface, the strap hugs its sides and back
 function pillowDZ(dy) {
   if (!dy || !SURF.back0) return 0;
   const f = (y) => { const z = SURF.back0.at(0, y); return z > -Infinity ? z : 0; };
@@ -176,16 +161,12 @@ function strapK(dy) {
   if (!dy || !SURF.secW) return { x: 1, z: 1 };
   const at = (arr, y) => { const f = clamp((y - 0.40) / 0.01, 0, arr.length - 1.001), i = Math.floor(f); return lerp(arr[i], arr[i + 1], f - i); };
   const y0 = SURF.strapY0, y1 = y0 + dy, kx = at(SURF.secW, y1) / at(SURF.secW, y0);
-  // deep enough that the strap's back stays just outside the backrest's back everywhere across it
   const row = SURF.secBack[Math.round(clamp((y1 - 0.40) / 0.01, 0, 50))];
   let kz = 0.5;
   SURF.strapBack.forEach((zs, i) => { if (zs < -0.03) kz = Math.max(kz, (row[Math.min(25, Math.round(i * kx))] - 0.002) / zs); });
   return { x: kx, z: kz };
 }
 
-/* ------------------------------------------------------------------ *
- * Chair surfaces for the figure: seat top, backrest front, pad lines
- * ------------------------------------------------------------------ */
 class Grid {
   constructor(u0, u1, v0, v1, step) {
     Object.assign(this, { u0, v0, step });
@@ -197,7 +178,7 @@ class Grid {
     if (i < 0 || j < 0 || i >= this.nu || j >= this.nv) return;
     const k = j * this.nu + i; if (val > this.a[k]) this.a[k] = val;
   }
-  fill() { // close single-cell holes
+  fill() {
     const { a, nu, nv } = this, b = a.slice();
     for (let j = 1; j < nv - 1; j++) for (let i = 1; i < nu - 1; i++) {
       const k = j * nu + i; if (a[k] > -Infinity) continue;
@@ -223,8 +204,6 @@ function scanInto(names, frame, fn) {
   for (const name of names) {
     const root = chairRoot.getObjectByName(name);
     if (!root) continue;
-    // a mesh with several materials loads as a group of meshes; triangles are sampled densely
-    // enough that large flat triangles still cover every 1 cm cell
     root.traverse((o) => {
       if (!o.isMesh) return;
       m.multiplyMatrices(inv, o.matrixWorld);
@@ -260,7 +239,6 @@ function buildSurfaces() {
   const seat = new Grid(-0.32, 0.32, -0.27, 0.40, 0.01);
   scanInto(['Seat_Cushion', 'Seat_Stitching'], N.seatBody, (v) => seat.put(v.x, v.z, v.y));
   seat.fill();
-  // backrest front without the neck pillow, and the pillow on its own (it slides along the backrest)
   const back0 = new Grid(-0.30, 0.30, -0.10, 0.96, 0.01);
   scanInto(['Backrest_Upholstery', 'Backrest_Stitching', 'Backrest_Top_Embroidery', 'Lumbar_Support_Cover', 'Lumbar_Support_Emblem'],
     N.back, (v) => back0.put(v.x, v.y, v.z));
@@ -272,8 +250,6 @@ function buildSurfaces() {
   eachVertex('Headrest_Pillow_Cover', N.back, (v) => { p0 = Math.min(p0, v.y); p1 = Math.max(p1, v.y); });
   eachVertex('Headrest_Pillow_Strap', N.back, (v) => { s0 = Math.min(s0, v.y); s1 = Math.max(s1, v.y); });
   SURF.pillowY0 = (p0 + p1) / 2; SURF.strapY0 = (s0 + s1) / 2;
-  // backrest cross-section every cm from 0.40 m up (half width; back surface per 1 cm of x), and the
-  // strap's own back profile at rest, so the strap can be fitted around the backrest where it slides
   const secW = new Float32Array(51), back = Array.from({ length: 51 }, () => new Float32Array(26));
   eachVertex('Backrest_Upholstery', N.back, (v) => {
     const j = Math.round((v.y - 0.40) / 0.01); if (j < 0 || j > 50) return;
@@ -284,17 +260,14 @@ function buildSurfaces() {
   const strapBack = new Float32Array(26);
   eachVertex('Headrest_Pillow_Strap', N.back, (v) => { const i = Math.min(25, Math.round(Math.abs(v.x) / 0.01)); strapBack[i] = Math.min(strapBack[i], v.z); });
   SURF.secW = secW; SURF.secBack = back; SURF.strapBack = strapBack;
-  // lean of the backrest's front surface (upper part, above the lumbar support), at rest
   let sy = 0, sz = 0, syy = 0, syz = 0, n = 0;
   for (let y = 0.22; y <= 0.54; y += 0.01) { const z = back0.at(0, y); if (z > -Infinity) { sy += y; sz += z; syy += y * y; syz += y * z; n++; } }
   const slope = (n * syz - sy * sz) / (n * syy - sy * sy);
   SURF.lean0 = Math.atan(-slope);
   SURF.seat = seat; SURF.back0 = back0; SURF.pillow = pillow;
-  // seat front along the thigh line: the front roll's crest and the edge
   let cz = 0.2, ct = -Infinity, ez = 0.3;
   for (let z = 0; z <= 0.40; z += 0.005) { const t = seat.at(0.09, z); if (t === -Infinity) continue; ez = z; if (t > ct) { ct = t; cz = z; } }
   SURF.crestZ = cz; SURF.edgeZ = ez;
-  // front of the base (casters) across the width of a footrest, so one stands clear of it
   let bz = 0.3;
   eachVertex('Base_Star', chairRoot, (v) => { if (Math.abs(v.x) < 0.24) bz = Math.max(bz, v.z); });
   SURF.baseFrontZ = bz + 0.015;
@@ -307,11 +280,9 @@ function buildSurfaces() {
 }
 const _p = new THREE.Vector3(), _q = new THREE.Vector3();
 function makeEnv(V) {
-  // world <-> local transforms for the current pose (call after applyRig + updateMatrixWorld)
   const _inv = N.seatBody.matrixWorld.clone().invert(), _invB = N.back.matrixWorld.clone().invert();
   const seatM = N.seatBody.matrixWorld.clone();
   const backN = new THREE.Vector3(0, 0, 1).transformDirection(N.back.matrixWorld);
-  // backrest front: the backrest itself, or the neck pillow where it is now
   const dy = (V.neck || 0) / 100, pz = pillowDZ(dy), pY = SURF.pillowY0 + dy;
   const surfZ = (x, y) => { const z0 = SURF.back0.at(x, y), zp = SURF.pillow.at(x, y - dy); return zp > -Infinity ? Math.max(z0, zp + pz) : z0; };
   const crest = new THREE.Vector3(0.09, 0.5, SURF.crestZ).applyMatrix4(seatM), edge = new THREE.Vector3(0.09, 0.5, SURF.edgeZ).applyMatrix4(seatM);
@@ -321,7 +292,6 @@ function makeEnv(V) {
     pads[S] = { a: SURF['pad' + S].a.clone().applyMatrix4(m), b: SURF['pad' + S].b.clone().applyMatrix4(m) };
   }
   return {
-    // seat top (side bolsters count a little lower: they give way under the hips)
     seatTop(x, z) {
       _p.set(x, 0.5, z).applyMatrix4(_inv);
       const y = SURF.seat.at(_p.x, _p.z);
@@ -329,17 +299,15 @@ function makeEnv(V) {
       return _q.set(_p.x, y, _p.z).applyMatrix4(seatM).y - 0.025 * clamp((Math.abs(_p.x) - 0.16) / 0.06, 0, 1);
     },
     crestZ: crest.z, edgeZ: edge.z,
-    // penetration beyond what the padding allows: the lumbar and neck cushions give more
     backPen(p) {
       _p.copy(p).applyMatrix4(_invB);
       const z = surfZ(_p.x, _p.y);
       if (z === -Infinity) return -1;
       const y = _p.y, ax = Math.abs(_p.x);
       let give = y < 0.2 ? 0.055 : y < 0.26 ? lerp(0.055, 0.008, (y - 0.2) / 0.06) : (Math.abs(y - pY) < 0.09 ? 0.016 : 0.008);
-      give += 0.03 * clamp((ax - 0.13) / 0.07, 0, 1);   // padded side wings
+      give += 0.03 * clamp((ax - 0.13) / 0.07, 0, 1);
       return z - _p.z - give;
     },
-    // how far p is inside the (undeformed) backrest front; negative = in front of it
     backDepth(p) { _p.copy(p).applyMatrix4(_invB); const z = surfZ(_p.x, _p.y); return z === -Infinity ? -1 : z - _p.z; },
     toBack: (p) => p.clone().applyMatrix4(_invB),
     pillowY: pY,
@@ -357,11 +325,8 @@ function withPose(V, fn) {
   return out;
 }
 
-/* ------------------------------------------------------------------ *
- * State: every parameter follows its target on a critically damped spring
- * ------------------------------------------------------------------ */
 const target = { ...DEFAULTS }, cur = { ...DEFAULTS }, vel = Object.fromEntries(KEYS.map((k) => [k, 0]));
-let omega = 9;   // spring stiffness (rad/s); lower = slower, smoother
+let omega = 9;
 const stat = { target: 1.75, cur: 1.75, vel: 0 };
 let poseDirty = true, shadowDirty = true, needs = 3, ready = false;
 function setTargets(values, w = 9) {
@@ -393,15 +358,10 @@ function stepSprings(dt) {
 }
 function wake() { needs = Math.max(needs, 2); }
 
-/* ------------------------------------------------------------------ *
- * Figure
- * ------------------------------------------------------------------ */
 const man = new Mannequin();
 scene.add(man.group);
 man.setFade(0);
 let manOn = true, manFade = 0, manFadeTarget = 0;
-// footrest: fades in when the feet are more than 1.5 cm short of the floor at the lowest seat
-// (decided by the fit, like the tip; its height follows the live pose)
 let footV = 0, footOn = false;
 function stepFootrest(dt) {
   footOn = (lastFit?.info.footDeficit || 0) > 0.015;
@@ -427,8 +387,6 @@ function solveFigure() {
   dentU.uDentOn.value = smooth(manFade);
 }
 
-/* Soft upholstery: where the figure sits, the cushion surface gives way instead of cutting
-   through the body (vertices inside the figure's sphere set move in along their normal). */
 const DENT_N = 26;
 const dentU = { uDent: { value: Array.from({ length: DENT_N }, () => new THREE.Vector4(0, -10, 0, 0)) }, uDentOn: { value: 0 } };
 const DENT_MESHES = ['Seat_Cushion', 'Seat_Stitching', 'Lumbar_Support_Cover', 'Lumbar_Support_Emblem', 'Backrest_Upholstery',
@@ -470,15 +428,11 @@ if (uDentOn > 0.001) {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * "Sana göre": chair settings from the same body geometry the figure uses
- * ------------------------------------------------------------------ */
 const fitCache = new Map();
 function fitFor(Hm, presetKey) {
   const key = presetKey + ':' + Math.round(Hm * 1000);
   if (fitCache.has(key)) return fitCache.get(key);
   const pr = PRESETS[presetKey];
-  // (each solve starts from the previous one; arms only matter in the last)
   let warm = null;
   const solveAt = (V, arms = false) => withPose(V, () => {
     const env = makeEnv(V); env.rest = pr.rest;
@@ -486,13 +440,9 @@ function fitFor(Hm, presetKey) {
     warm = r.warm;
     return { r, env, nape: env.toBack(r.nape) };
   });
-  // 1) seat height = popliteal height (0.25 H) + shoe, within the gas lift's travel: the seat
-  //    goes up until the back of the knee, resting on the cushion, is that high above the floor
   const low = solveAt({ ...DEFAULTS, back: pr.back, armA: pr.armA }).r;
   const rawLift = (0.25 * Hm + SHOE - (low.kneeY - BODY.kneeR * Hm)) * 100;
   const seat = clamp(rawLift, P.seat.min, P.seat.max);
-  // 2) armrests (4D): pad centre line a little outside the shoulder, pad back under the elbow,
-  //    pad top at the elbow with the upper arm hanging straight down to it (elbow about 90°)
   const base = { ...DEFAULTS, seat, back: pr.back, armA: pr.armA };
   const { r: r0, env: e0 } = solveAt(base);
   const S = r0.shoulderR, pad = e0.pads.R, L = BODY.upperArm * Hm;
@@ -501,7 +451,6 @@ function fitFor(Hm, presetKey) {
   const dx = Math.abs(pad.a.x) + armW / 100 - Math.abs(S.x);
   const elbowY = S.y - Math.sqrt(Math.max(1e-4, L * L - dx * dx));
   const armH = clamp((elbowY - BODY.elbowR * Hm - pad.a.y) * 100 + pr.armH, P.armH.min, P.armH.max);
-  // 3) neck pillow: slid along the backrest until its centre sits at the nape
   const v = { ...base, armW, armD, armH };
   let neck = 0, neckRaw = 0;
   for (let i = 0; i < 2; i++) {
@@ -516,7 +465,6 @@ function fitFor(Hm, presetKey) {
   return fit;
 }
 
-// fill the cache for the current style in idle time, so the first drag is smooth on slow phones
 let warmTimer = 0;
 function warmFits() {
   clearTimeout(warmTimer);
@@ -542,7 +490,6 @@ function updateFit(opts = {}) {
   lastFit = fit;
   if (mode === 'sana-gore') setTargets(fit.values, opts.drag ? 14 : 8);
   renderTips(fit);
-  // the sheet keeps its height while dragging; after release it follows the tips if needed
   if (!opts.drag && mode === 'sana-gore' && ready) {
     const before = panes.dataset.h;
     sizePanes(); if (panes.dataset.h !== before) measureFree();
@@ -589,10 +536,7 @@ manToggle.addEventListener('click', () => {
   wake();
 });
 
-/* ------------------------------------------------------------------ *
- * "Hareketler": short looping demos
- * ------------------------------------------------------------------ */
-const ping = (u, hold = 0.12) => { // 0 -> 1 -> 0 with short holds at both ends
+const ping = (u, hold = 0.12) => {
   const h = hold / 2;
   if (u < h) return 0;
   if (u < 0.5 - h) return smooth((u - h) / (0.5 - 2 * h));
@@ -624,7 +568,6 @@ const DEMOS = {
 let demo = null, demoT0 = 0;
 const glowMats = new Map();
 function glowSet(names, k) {
-  // soft blue glow on the named lever meshes (own material copies, so nothing else lights up)
   for (const [name, ms] of glowMats) if (!names || !names.includes(name)) for (const m of ms) m.emissiveIntensity = 0;
   if (!names) return;
   for (const name of names) {
@@ -677,9 +620,6 @@ function stepDemo(now) {
   poseDirty = true;
 }
 
-/* ------------------------------------------------------------------ *
- * Camera: framed on the visible free area (the dock never covers the chair)
- * ------------------------------------------------------------------ */
 const VIEWS = {
   front34: { az: -36, el: 12, turntable: true },
   fit: { az: -74, el: 7, pad: 0.9 },
@@ -697,7 +637,6 @@ const free = { x: 0, y: 0, w: 1, h: 1 }, freeT = { x: 0, y: 0, w: 1, h: 1 };
 
 const framePts = [];
 function prepFraming(root) {
-  // a few hundred vertices per part (plus each part's extreme vertices) frame the model tightly
   root.traverse((o) => {
     if (!o.isMesh || /Contact_Shadow/.test(o.name)) return;
     const pos = o.geometry.attributes.position, n = pos.count;
@@ -713,7 +652,6 @@ function prepFraming(root) {
     framePts.push({ mesh: o, pts: new Float32Array(arr) });
   });
 }
-// a framing target: bounding box plus the points the camera fits to the free area
 class Frame {
   constructor() { this.box = new THREE.Box3(); this.pts = []; }
   add(x, y, z) { this.box.expandByPoint(new THREE.Vector3(x, y, z)); this.pts.push(x, y, z); return this; }
@@ -726,7 +664,7 @@ function chairBox(V, filter, every = 2) {
       if (filter && !filter(f.mesh)) continue;
       const m = f.mesh.matrixWorld, A = f.pts, n = A.length / 3;
       for (let i = 0; i < n; i++) {
-        if (i % every && i < n - 6) continue;   // keep the extreme vertices
+        if (i % every && i < n - 6) continue;
         v.set(A[i * 3], A[i * 3 + 1], A[i * 3 + 2]).applyMatrix4(m); F.add(v.x, v.y, v.z);
       }
     }
@@ -747,8 +685,8 @@ function computeBoxes() {
   arm.union(chairBox({ ...DEFAULTS, armW: -2.5, armD: -3, armA: 15 }, arms, 1));
   arm.union(chairBox({ ...DEFAULTS, armA: -15 }, arms, 1));
   arm.union(chairBox(DEFAULTS, (m) => /^Seat_Cushion/.test(m.name) || /^Seat_Cushion/.test(m.parent?.name || '')));
-  boxes.arm = arm.union(all);   // whole chair in view, armrests at their extremes
-  boxes.dims = chairBox({ ...DEFAULTS, armW: 2.5 });   // + the dimension lines and labels (buildDims)
+  boxes.arm = arm.union(all);
+  boxes.dims = chairBox({ ...DEFAULTS, armW: 2.5 });
 }
 function figureFrame(H) {
   const pr = PRESETS[preset];
@@ -765,8 +703,6 @@ function figureFrame(H) {
   return F;
 }
 function figureBox() {
-  // scale for the tallest figure in the current style (the camera stays put while dragging),
-  // centred on a mid-height figure so shorter people do not end up off to one side
   const F = figureFrame(2.0);
   F.centre = figureFrame(1.75);
   poseDirty = true;
@@ -796,7 +732,6 @@ function viewPose(name) {
   const pad = v.pad || 0.9;
   const o = new THREE.Vector3();
   const fit = (P, Pc) => {
-    // centre on the model's projected extents (the turntable view keeps its axis upright)
     const c = F.box.getCenter(new THREE.Vector3());
     let u0 = Infinity, u1 = -Infinity, h0 = Infinity, h1 = -Infinity;
     for (let i = 0; i < Pc.length; i += 3) {
@@ -815,10 +750,7 @@ function viewPose(name) {
     return { p: c.clone().addScaledVector(dir, d), t: c, d };
   };
   if (!F.labels) return fit(F.pts, F.centre ? F.centre.pts : F.pts);
-  // labels have a fixed size in pixels and must fit too: their corners become points at the
-  // label's depth (a few passes, as the scale settles). Each label layout is tried; the first one
-  // wins unless another frames the model clearly larger.
-  const mpp = tV / (H / 2);   // metres per pixel at distance 1
+  const mpp = tV / (H / 2);
   let best = null;
   for (const layout of F.layouts) {
     const L = F.labels(layout);
@@ -874,11 +806,10 @@ controls.addEventListener('start', () => {
 });
 controls.addEventListener('change', wake);
 
-// free area = the stage minus the dock and the title
 function measureFree() {
   const W = stage.clientWidth, H = stage.clientHeight;
   const dr = dock.getBoundingClientRect(), br = $('.brand').getBoundingClientRect();
-  const side = dr.left > W * 0.4 && dr.top < H * 0.5;   // dock on the right (desktop / landscape)
+  const side = dr.left > W * 0.4 && dr.top < H * 0.5;
   let r;
   if (side) {
     const top = EMBED ? 8 : Math.max(16, br.bottom * 0.6);
@@ -908,14 +839,10 @@ function stepFree(dt) {
   return moving;
 }
 
-/* ------------------------------------------------------------------ *
- * "Ölçüler": dimension lines drawn on the model (catalogue values)
- * ------------------------------------------------------------------ */
 const dims = new THREE.Group(); dims.name = 'Dimensions'; dims.visible = false; scene.add(dims);
 const lineMats = [];
 function dimLine(points, dashed = false, width = 1.6) {
   const g = new LineGeometry(); g.setPositions(points.flatMap((p) => [p.x, p.y, p.z]));
-  // a soft white halo underneath keeps the line readable where it crosses the black parts
   for (const [color, lw, op, order] of [[0xffffff, width + 3, dashed ? 0.45 : 0.7, 3], [0x17191c, width, dashed ? 0.5 : 0.9, 4]]) {
     const m = new LineMaterial({ color, linewidth: lw, transparent: true, opacity: op, dashed, dashSize: 0.012, gapSize: 0.012, depthTest: true, depthWrite: false, worldUnits: false });
     lineMats.push(m);
@@ -926,7 +853,6 @@ function dimLine(points, dashed = false, width = 1.6) {
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const DIM_TAGS = [];
 let dimLayout = 'side';
-// label placement relative to its anchor point (CSS transform, and the box it covers in px)
 const ANCHORS = {
   left: { css: 'translate(calc(-100% - 12px), -50%)', box: (w, h) => [-12 - w, -12, -h / 2, h / 2] },
   right: { css: 'translate(12px, -50%)', box: (w, h) => [12, 12 + w, -h / 2, h / 2] },
@@ -936,31 +862,27 @@ const ANCHORS = {
   centre: { css: 'translate(-50%, -50%)', box: (w, h) => [-w / 2, w / 2, -h / 2, h / 2] },
 };
 function buildDims() {
-  // measured on the model in the pose "Ölçüler" shows (lowest seat, armrests out)
   const V = { ...DEFAULTS, armW: 2.5 };
   const partBox = (name) => withPose(V, () => new THREE.Box3().setFromObject(chairRoot.getObjectByName(name), true));
   const all = chairBox(V, null, 1), F = boxes.dims;
-  const top = all.box.max.y;                                       // ~1.353 m at the lowest seat
-  let tx = 0, tz = -0.19;                                          // where the backrest top is
+  const top = all.box.max.y;
+  let tx = 0, tz = -0.19;
   for (let i = 0, b = -Infinity; i < all.pts.length; i += 3) if (all.pts[i + 1] > b) { b = all.pts[i + 1]; tx = all.pts[i]; tz = all.pts[i + 2]; }
   const padR = partBox('Armrest_R_Pad'), padL = partBox('Armrest_L_Pad'), pillow = partBox('Lumbar_Support_Cover');
   const { up, right } = camBasis(VIEWS.dims);
-  const hOf = (x, y, z) => up.x * x + up.y * y + up.z * z;           // height on screen in the dims view
+  const hOf = (x, y, z) => up.x * x + up.y * y + up.z * z;
   const yFor = (h, x, z) => (h - up.x * x - up.z * z) / up.y;
   const add = (...pts) => { for (const p of pts) F.add(p.x, p.y, p.z); };
 
-  // overall height: beside the chair on the side the camera looks from, floor to the top of the backrest
   const hx = all.box.min.x - 0.07, hz = tz;
   dimLine([V3(hx, 0, hz), V3(hx, top, hz)]);
   dimLine([V3(hx - 0.025, 0, hz), V3(hx + 0.025, 0, hz)]);
   dimLine([V3(hx - 0.025, top, hz), V3(hx + 0.025, top, hz)]);
   dimLine([V3(tx, top, tz), V3(hx - 0.015, top, hz)], true, 1.2);
   add(V3(hx - 0.025, 0, hz), V3(hx - 0.025, top, hz), V3(hx + 0.025, top, hz));
-  // (on narrow screens the label sits above the line, clear of the backrest top below it;
-  //  on small ones it sits on the line, near its top)
   const uLine = right.x * hx + right.z * hz, uSpan = 0.3, uTop = right.x * tx + right.z * tz;
   let hTop = hOf(hx, top, hz);
-  hTop += (hOf(tx, top, tz) - hTop) * clamp(uSpan / (uTop - uLine), 0, 1);   // the dashed top line under it
+  hTop += (hOf(tx, top, tz) - hTop) * clamp(uSpan / (uTop - uLine), 0, 1);
   for (let i = 0; i < all.pts.length; i += 3) {
     const x = all.pts[i], y = all.pts[i + 1], z = all.pts[i + 2];
     if (right.x * x + right.z * z < uLine + uSpan) hTop = Math.max(hTop, hOf(x, y, z));
@@ -970,14 +892,12 @@ function buildDims() {
     over: { p: V3(hx, yFor(hTop + 0.006, hx, hz), hz), anchor: 'aboveStart' },
     compact: { p: V3(hx, top * 0.84, hz), anchor: 'centre' } } });
 
-  // armrest to armrest: at pad height, between the outer edges of the pads
   const wy = Math.max(padR.max.y, padL.max.y) + 0.004;
   const wz = (Math.max(padR.min.z, padL.min.z) + Math.min(padR.max.z, padL.max.z)) / 2;
   const x0 = padR.min.x - 0.003, x1 = padL.max.x + 0.003;
   dimLine([V3(x0, wy, wz), V3(x1, wy, wz)]);
   for (const x of [x0, x1]) dimLine([V3(x, wy - 0.04, wz), V3(x, wy + 0.035, wz)], false, 1.2);
   add(V3(x0, wy + 0.035, wz), V3(x1, wy + 0.035, wz));
-  // (on narrow screens the label goes above the middle, clear of the lumbar pillow behind the line)
   const xc = (x0 + x1) / 2;
   let hPil = -Infinity;
   for (const x of [pillow.min.x, pillow.max.x]) for (const z of [pillow.min.z, pillow.max.z]) hPil = Math.max(hPil, hOf(x, pillow.max.y, z));
@@ -985,7 +905,6 @@ function buildDims() {
   DIM_TAGS.push({ v: '80 cm', k: 'kolçaktan kolçağa · katalog', at: {
     side: { p: V3(x1 + 0.01, wy, wz), anchor: 'right' }, over: w80, compact: w80 } });
 
-  // seat 55 x 55: outline on the seat top, the width along its front edge
   const sy = 0.492, sx = 0.275, z0 = -0.2, z1 = 0.35;
   dimLine([V3(-sx, sy - 0.02, z1), V3(sx, sy - 0.02, z1)]);
   for (const s of [-1, 1]) dimLine([V3(s * sx, sy - 0.045, z1), V3(s * sx, sy + 0.005, z1)], false, 1.2);
@@ -994,7 +913,6 @@ function buildDims() {
   DIM_TAGS.push({ v: '55 × 55 cm', k: 'oturak · katalog', at: {
     side: { p: V3(sx + 0.01, sy - 0.02, z1), anchor: 'right' }, over: s55, compact: s55 } });
 
-  // base: circle on the floor and its diameter
   const r = 0.685 / 2, circle = [];
   for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; circle.push(V3(Math.cos(a) * r, 0.004, Math.sin(a) * r + 0.015)); }
   dimLine(circle, true, 1.2);
@@ -1016,7 +934,6 @@ function buildDims() {
     el.append(b, s); tagsEl.append(el); t.el = el;
   }
 }
-// lever tag: pill + leader line to the lever
 const leverTag = document.createElement('div'); leverTag.className = 'tag hot off'; leverTag.innerHTML = '<b></b>'; tagsEl.append(leverTag);
 const svgNS = 'http://www.w3.org/2000/svg';
 const leader = document.createElementNS(svgNS, 'line'); leader.setAttribute('class', 'hotline');
@@ -1040,7 +957,6 @@ function updateOverlay(now) {
     const a = t.at[dimLayout] || t.at.side, s = toScreen(a.p);
     t.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) ${ANCHORS[a.anchor].css}`;
   }
-  // lever highlight
   let lever = null, label = null;
   if (mode === 'hareketler' && demo) {
     const t = demoTime(now);
@@ -1065,17 +981,12 @@ function updateOverlay(now) {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * Modes
- * ------------------------------------------------------------------ */
 let mode = html.dataset.mode || 'incele';
 const tabs = [...document.querySelectorAll('.modes [data-mode]')];
 function sizePanes(instant) {
   const pane = $(`#pane-${mode}`);
   const side = matchMedia('(min-width: 900px), (max-height: 520px) and (orientation: landscape)').matches;
   if (side) { panes.style.height = ''; delete panes.dataset.h; panes.classList.remove('capped'); return; }
-  // on short screens the sheet stops at ~62% of the height and its content scrolls,
-  // so the chair keeps a useful share of the screen
   const chrome = dock.getBoundingClientRect().height - panes.getBoundingClientRect().height;
   const maxH = Math.max(140, Math.round(window.innerHeight * 0.62 - chrome));
   const h = Math.min(pane.scrollHeight, maxH);
@@ -1120,9 +1031,6 @@ for (const t of tabs) {
 }
 addEventListener('hashchange', () => { const m = location.hash.slice(1) || 'incele'; if (m !== mode) setMode(m, { keepHash: true }); });
 
-/* ------------------------------------------------------------------ *
- * AR: iPhone/iPad Quick Look (USDZ) or Android Scene Viewer (GLB)
- * ------------------------------------------------------------------ */
 (function setupAR() {
   const a = $('#ar');
   const ua = navigator.userAgent;
@@ -1147,9 +1055,6 @@ addEventListener('hashchange', () => { const m = location.hash.slice(1) || 'ince
 })();
 if (!matchMedia('(pointer: coarse)').matches) $('#pane-incele .lead').textContent = 'Sürükleyip çevirin, kaydırarak yakınlaştırın.';
 
-/* ------------------------------------------------------------------ *
- * Loop
- * ------------------------------------------------------------------ */
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
   if (!w || !h) return;
@@ -1239,7 +1144,6 @@ async function load() {
   window.sporte.ready = true;
 }
 
-// small public hook (embedding, automated checks, poster rendering)
 window.sporte = {
   ready: false, scene, renderer, camera, controls, man,
   get mode() { return mode; },
@@ -1250,8 +1154,6 @@ window.sporte = {
   settle() { for (const k of KEYS) { cur[k] = target[k]; vel[k] = 0; } stat.cur = stat.target; stat.vel = 0; manFade = manFadeTarget; man.setFade(smooth(manFade)); footOn = (lastFit?.info.footDeficit || 0) > 0.015; footV = footOn ? 1 : 0; if (camTween) { camera.position.copy(camTween.p1); controls.target.copy(camTween.t1); camTween = null; } Object.assign(free, freeT); stepFree(0); camera.updateProjectionMatrix(); controls.update(); poseDirty = true; wake(); },
   info: () => ({ mode, preset, target: { ...target }, cur: { ...cur }, fit: lastFit && { values: lastFit.values, rawLift: lastFit.rawLift, info: lastFit.info }, man: man.info }),
   stopAuto() { controls.autoRotate = false; autoTouched = true; },
-  // transparent PNG of the chair in the opening view, cropped to the framing box (for the poster)
-  // (opts.view: a VIEWS name; opts.current: keep the current pose, e.g. the seated figure)
   posterPNG(size = 1400, opts = {}) {
     const view = opts.view || 'front34';
     const W0 = stage.clientWidth, H0 = stage.clientHeight;
@@ -1260,17 +1162,14 @@ window.sporte = {
     renderer.setPixelRatio(1); renderer.setSize(size, size, false);
     camera.aspect = 1; camera.clearViewOffset();
     Object.assign(freeT, { x: 0, y: 0, w: H0, h: H0 });
-    // render smaller than the page frames it, so the soft floor shadow fits inside the image
     const keepPad = VIEWS[view].pad; VIEWS[view].pad = 0.72;
     const { p, t } = viewPose(view);
     VIEWS[view].pad = keepPad;
     camera.position.copy(p); camera.lookAt(t); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
-    // crop to the projected framing box, symmetric about the centre (the box the camera frames)
     let mx = 0, my = 0; const F = boxes[opts.box || VIEWS[view].box || view] || boxes.front34, v = new THREE.Vector3();
     for (let i = 0; i < F.pts.length; i += 3) { v.set(F.pts[i], F.pts[i + 1], F.pts[i + 2]).project(camera); mx = Math.max(mx, Math.abs(v.x)); my = Math.max(my, Math.abs(v.y)); }
     v.copy(t).project(camera);
     renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
-    // the framed content plus 10% on each side; the page shows it at 108% of the free area (CSS)
     const cw = Math.round(mx * 1.2 * size), ch = Math.round(my * 1.2 * size);
     const cx = (v.x * 0.5 + 0.5) * size, cy = (-v.y * 0.5 + 0.5) * size;
     const c2 = document.createElement('canvas'); c2.width = cw; c2.height = ch;
@@ -1285,7 +1184,6 @@ window.sporte = {
   view(name, az, el, box) { if (az !== undefined) VIEWS[name] = { az, el, box }; goView(name, { instant: true }); },
   pauseDemo(t) { if (demo) { demo._paused = t; wake(); } },
   frame() { applyRig(cur); chairRoot.updateMatrixWorld(true); solveFigure(); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); updateOverlay(performance.now()); },
-  // contacts of the current figure in cm (positive = pressing into the padding, negative = gap)
   measure() { const m = man.measure(); return m && { ...m, fit: lastFit && { values: lastFit.values, rawLift: lastFit.rawLift, neckRaw: lastFit.neckRaw } }; },
 };
 
