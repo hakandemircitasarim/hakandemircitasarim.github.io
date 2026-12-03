@@ -1123,6 +1123,11 @@ async function load() {
     }
   }
   chairRoot = gltf.scene;
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  chairRoot.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) for (const k in m) if (m[k] && m[k].isTexture) m[k].anisotropy = maxAniso;
+  });
   bindRig(chairRoot);
   patchDents();
   scene.add(chairRoot);
